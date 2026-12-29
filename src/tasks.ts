@@ -1,12 +1,13 @@
 import type { BoardId, PlanetId, Status, Task } from './types.ts';
 import type { ShipClass } from './gfx/fleet-classes.ts';
+import { FEED, when, type Feed } from './feed.ts';
 
 /** The name of the place in the middle. */
 export const CENTRE = 'workstation';
 /** The two boards. The big ring is the first, the small ring the second. */
 export const BOARDS: { id: BoardId; name: string; ring: string; about: string }[] = [
-  { id: 'coding', name: 'Coding Todo', ring: 'the big ring', about: 'What to build, fix and ship.' },
-  { id: 'growth', name: 'Growth and Operation Tasks', ring: 'the small ring', about: 'What to write, plan, measure and look after.' },
+  { id: 'coding', name: FEED?.boards?.coding ?? 'Coding Todo', ring: 'the big ring', about: 'What to build, fix and ship.' },
+  { id: 'growth', name: FEED?.boards?.growth ?? 'Growth and Operation Tasks', ring: 'the small ring', about: 'What to write, plan, measure and look after.' },
 ];
 
 /**
@@ -71,13 +72,15 @@ const growth: Row[] = [
   ['done', 'wiki', 'Welcome page for new people', 'What to read, install and ask in the first week.', 125],
 ];
 const list = (board: BoardId, rows: Row[]): Task[] => rows.map(([status, planet, title, note, mins = 0, ship = 'arrow'], i) => ({ id: `${board}-${i + 1}`, board, planet, title, note, status, ship, since: Date.now() - mins * 60000 }));
-export const TASKS: Task[] = [...list('coding', coding), ...list('growth', growth)];
+/** The tasks of your own file. */
+export const tasksOf = (f: Feed): Task[] => f.tasks.map(t => ({ id: t.id, board: t.board!, planet: t.planet, title: t.title, note: t.note ?? '', status: t.status, ship: t.ship!, since: when(t.since), project: t.project }));
+export const TASKS: Task[] = FEED ? tasksOf(FEED) : [...list('coding', coding), ...list('growth', growth)];
 /** The planets with work going on now. The example day moves mostly there. */
 export const ACTIVE: PlanetId[] = ['api', 'website', 'mobile'];
 /** How many ships lie parked round each planet with nothing to do yet. They are grey, and belong to no task. */
-export const PARKED: Record<PlanetId, number> = { api: 9, website: 8, mobile: 6, cloud: 10, docs: 7, wiki: 6, cli: 8, open: 9 };
+export const PARKED: Partial<Record<PlanetId, number>> = FEED ? Object.fromEntries(Object.entries(FEED.parked ?? {}).filter(([p]) => FEED!.planets[p as PlanetId])) : { api: 9, website: 8, mobile: 6, cloud: 10, docs: 7, wiki: 6, cli: 8, open: 9 };
 const KINDS: ShipClass[] = ['arrow', 'dart', 'arrow', 'kite', 'hauler', 'arrow', 'fork', 'dart'];
 const parked = (planet: PlanetId | 'centre', n: number, p: number) => Array.from({ length: n }, (_, i) => ({ id: `parked-${planet}-${i + 1}`, planet, kind: KINDS[(i + p * 3) % KINDS.length] }));
 /** The places in the circle round the centre that grey ships have; the green ones, finished, fill the rest. */
-export const GREY = [2, 5, 9, 10, 12, 13, 15, 17, 18, 21];
-export const SPARE = [...(Object.keys(PARKED) as PlanetId[]).flatMap((planet, p) => parked(planet, PARKED[planet], p)), ...parked('centre', GREY.length, 1)];
+export const GREY = FEED ? [] : [2, 5, 9, 10, 12, 13, 15, 17, 18, 21];
+export const SPARE = [...(Object.keys(PARKED) as PlanetId[]).flatMap((planet, p) => parked(planet, PARKED[planet]!, p)), ...parked('centre', GREY.length, 1)];

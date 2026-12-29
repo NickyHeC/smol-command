@@ -1,0 +1,20 @@
+{
+  "updated": "2027-01-04T09:30:00Z",
+  "every": 30,
+  "planets": {
+    "api": { "name": "Payments API", "what": "Takes the money", "size": 6, "uses": ["cloud"] },
+    "website": { "name": "Shop", "what": "What customers see", "size": 3, "uses": ["api"] },
+    "cloud": { "name": "Servers", "what": "Where it all runs", "size": 1.5 }
+  },
+  "tasks": [
+    { "id": "PAY-12", "planet": "api", "title": "Refund part of an order", "note": "Support asks for it every week.", "status": "doing", "since": "2027-01-04T09:05:00Z", "ship": "arrow", "project": "launch" },
+    { "id": "PAY-15", "planet": "api", "title": "Which currencies first?", "note": "Three are ready.", "status": "you", "since": "2027-01-04T08:40:00Z", "ship": "dart" },
+    { "id": "SHOP-7", "planet": "website", "title": "Faster search", "status": "failed", "since": "2027-01-04T09:20:00Z", "project": "launch" },
+    { "id": "SHOP-9", "planet": "website", "title": "Write the opening post", "board": "growth", "status": "todo", "project": "launch" },
+    { "id": "OPS-3", "planet": "cloud", "title": "Move backups to a second place", "status": "done", "since": "2027-01-04T07:10:00Z", "ship": "hauler" }
+  ],
+  "projects": [{ "id": "launch", "name": "Public launch", "planet": "website", "stage": "Building", "aim": "Ready for the first hundred customers." }],
+  "pulls": [{ "number": 41, "title": "Faster search", "planet": "website", "by": "Builder", "checks": "fail", "status": "failed", "since": "2027-01-04T09:20:00Z", "task": "SHOP-7" }],
+  "sources": [{ "id": "issues", "name": "Issue tracker", "what": "Both boards", "ok": true, "at": "2027-01-04T09:30:00Z" }],
+  "parked": { "api": 4 }
+}

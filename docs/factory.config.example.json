@@ -1,0 +1,10 @@
+{
+  "every": 60,
+  "planets": {
+    "api": { "repo": "acme/api", "name": "API", "what": "What everything else talks to", "uses": ["cloud"] },
+    "website": { "repo": "acme/website", "name": "Website", "what": "The front door", "uses": ["api"] },
+    "cloud": { "repo": "acme/infra", "name": "Cloud Infra", "what": "Servers, networks and storage" }
+  },
+  "boards": { "coding": "Coding Todo", "growth": "Growth and Operation Tasks" },
+  "projects": [{ "id": "launch", "name": "Public launch", "planet": "website", "stage": "Building", "aim": "Ready for the first hundred customers." }]
+}

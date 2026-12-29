@@ -23,6 +23,7 @@ export class Labels {
     if (cls !== 'ship' && x < this.l - 4 || cls === 'ship' && x < this.l || x > this.r - (this.r < innerWidth ? 150 : 40)) a = 0; let l = this.m.get(id); if (!l) { const el = h(go ? 'button' : 'div', { cls: 'lab ' + cls, 'data-id': id, onclick: go, ...(hover ? { onpointerenter: () => hover(true), onpointerleave: () => hover(false), onfocus: () => hover(true), onblur: () => hover(false) } : {}) }, ...kids()); l = { el, seen: true }; this.m.set(id, l); this.el.append(el); }
     l.seen = true; l.w ||= l.el.offsetWidth; l.x = x; l.y = y; l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const o = a < .02 ? '0' : a.toFixed(2); if (l.el.style.opacity !== o) { l.el.style.opacity = o; l.el.style.visibility = a < .02 ? 'hidden' : 'visible'; }
   }
+  /** Marks these words as the ones the window is about. */ mark(id: string, on: boolean) { this.m.get(id)?.el.classList.toggle('on', on); }
   end() { for (const [id, l] of this.m) if (!l.seen) { l.el.remove(); this.m.delete(id); } }
   /** The facts changed: build the words again, and keep the keyboard where it was. */
   clear() { const f = (document.activeElement as HTMLElement)?.closest?.('#labels') ? (document.activeElement as HTMLElement).dataset.id : null; for (const l of this.m.values()) l.el.remove(); this.m.clear(); if (f) requestAnimationFrame(() => this.m.get(f)?.el.focus()); }
