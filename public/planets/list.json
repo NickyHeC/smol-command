@@ -1,0 +1,97 @@
+{
+ "open": {
+  "layers": [
+   "ground",
+   "gloss",
+   "east",
+   "north",
+   "glow",
+   "cloud",
+   "cloudEast",
+   "cloudNorth",
+   "haze"
+  ],
+  "low": -0.2666015625,
+  "high": 0.57958984375
+ },
+ "cloud": {
+  "layers": [
+   "ground",
+   "east",
+   "north"
+  ],
+  "low": 0.000023245811462402344,
+  "high": 0.99951171875
+ },
+ "website": {
+  "layers": [
+   "ground",
+   "gloss",
+   "east",
+   "north",
+   "glow",
+   "cloud",
+   "cloudEast",
+   "cloudNorth",
+   "haze"
+  ],
+  "low": -0.202392578125,
+  "high": 0.60791015625
+ },
+ "cli": {
+  "layers": [
+   "ground",
+   "east",
+   "north",
+   "cloud",
+   "cloudEast",
+   "cloudNorth",
+   "haze"
+  ],
+  "low": -0.4697265625,
+  "high": 0.36474609375
+ },
+ "docs": {
+  "layers": [
+   "ground",
+   "gloss",
+   "east",
+   "north"
+  ],
+  "low": -0.09735107421875,
+  "high": 0.12225341796875
+ },
+ "api": {
+  "layers": [
+   "ground",
+   "east",
+   "north"
+  ],
+  "low": -0.1812744140625,
+  "high": 0.2335205078125
+ },
+ "mobile": {
+  "layers": [
+   "ground",
+   "gloss",
+   "east",
+   "north"
+  ],
+  "low": 0.0081024169921875,
+  "high": 0.307861328125
+ },
+ "wiki": {
+  "layers": [
+   "ground",
+   "gloss",
+   "east",
+   "north",
+   "cloud",
+   "cloudEast",
+   "cloudNorth",
+   "haze"
+  ],
+  "low": -0.010223388671875,
+  "high": 0.01015472412109375
+ }
+}

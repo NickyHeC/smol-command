@@ -1,6 +1,6 @@
 # Assets
 
-Planets, ships, the command centre, icons, sound and music are made by the code in this repo. The sky and two typefaces come from outside.
+Planets, ships, the command centre, icons, sound and music are made by the code in this repo. The sky, two typefaces and the GitHub mark come from outside.
 
 ## The sky
 
@@ -29,3 +29,11 @@ Each from its designer's own release.
 Code libraries are the npm packages in `package.json`, under their own licences.
 
 Pictures used as references are not in this repo. They guided the look and nothing was copied from them.
+
+## The planets
+
+The pictures in `public/planets/` are ours, painted by the code in `src/gfx/planet-bake.ts` and saved by `paint.html`. They are kept as files because painting them takes a computer much longer than reading them.
+
+## The GitHub mark
+
+The icon at the right end of the top bar is `mark-github` from GitHub's [Octicons](https://github.com/primer/octicons), MIT licence, in `src/ui/dom.ts`. It is GitHub's trademark and is used only to link to this project's page there.

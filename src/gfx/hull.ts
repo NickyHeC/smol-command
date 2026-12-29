@@ -35,7 +35,13 @@ float h2(vec2 p){ return hash13(vec3(p,uSeed+3.0)); } float n2(vec2 p){ vec2 i=f
 float f2(vec2 p){ return n2(p)*.5+n2(p*2.1+7.0)*.28+n2(p*4.3+3.0)*.22; }
 // Plates: a coarse grid, some cells cut again. Returns distance to the nearest seam and a plate id.
 vec2 plates(vec2 u,vec2 c,out vec2 g){ float row=floor(u.y/c.y); u.x+=h2(vec2(row,5.0))*c.x; vec2 i=floor(u/c),f=u/c-i; float id=h2(i+13.0); vec2 s=c; for(int k=0;k<2;k++){ float q=h2(i*1.7+float(k)*9.1+id*31.0); if(q<.33){ f.x*=2.0; float b=floor(f.x); f.x-=b; s.x*=.5; id=fract(id*7.31+b*.37+.1);} else if(q<.6){ f.y*=2.0; float b=floor(f.y); f.y-=b; s.y*=.5; id=fract(id*5.17+b*.41+.2);} } vec2 e=min(f,1.0-f)*s; g=e.x<e.y?vec2(f.x<.5?-1.0:1.0,0.0):vec2(0.0,f.y<.5?-1.0:1.0); return vec2(min(e.x,e.y),id); }
-float shadow(vec3 p,vec3 N){ float tx=2.0*uShadowR*uShadowT; vec4 q=uShadowM*vec4(p+N*tx*1.8+uSun*tx*1.2,1.0); vec3 s=q.xyz; s.xy=s.xy*.5+.5; if(s.x<.002||s.x>.998||s.y<.002||s.y>.998) return 1.0; float a=hash13(vec3(gl_FragCoord.xy,1.0))*6.283; float v=0.0; for(int i=0;i<9;i++){ float r=sqrt((float(i)+.5)/9.0)*1.9; float t=float(i)*2.4+a; float d=texture2D(tShadow,s.xy+vec2(cos(t),sin(t))*r*uShadowT).r; v+=step(d,s.z+.00002); } return v/9.0; }
+float shadow(vec3 p,vec3 N){ float tx=2.0*uShadowR*uShadowT; vec4 q=uShadowM*vec4(p+N*tx*1.8+uSun*tx*1.2,1.0); vec3 s=q.xyz; s.xy=s.xy*.5+.5; if(s.x<.002||s.x>.998||s.y<.002||s.y>.998) return 1.0; float a=hash13(vec3(gl_FragCoord.xy,1.0))*6.283; float v=0.0; for(int i=0;i<9;i++){ float r=sqrt((float(i)+.5)/9.0)*1.9; float t=float(i)*2.4+a; float d=textureLod(tShadow,s.xy+vec2(cos(t),sin(t))*r*uShadowT,0.0).r; 
+#ifdef USE_REVERSED_DEPTH_BUFFER
+v+=step(d,s.z+.00002);
+#else
+v+=step(s.z*.5+.5-.00002,d);
+#endif
+} return v/9.0; }
 vec3 env(vec3 d,float r){ // the giant's lit face, a long band of the galaxy, and black: what silver out here would really mirror, drawn soft
   float g=dot(d,uFillDir); float w=mix(.10,.55,r); vec3 c=uFill*1.15*smoothstep(.62-w,.80+w*.4,g); float h=dot(d,normalize(vec3(.12,.96,.22))); c+=vec3(.32,.35,.40)*exp(-pow((h-.10)/(.16+r*.5),2.0))*.85; c+=vec3(.10,.11,.13)*(.5+.5*h); c+=textureLod(tEnv,d,r*7.0).rgb*1.2; return c; }
 float D(float nh,float a){ float a2=a*a,d=nh*nh*(a2-1.0)+1.0; return a2/(PI*d*d); } float G(float nl,float nv,float a){ float k=(a+1.0)*(a+1.0)*.125; return .25/((nl*(1.0-k)+k)*(nv*(1.0-k)+k)); }

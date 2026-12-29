@@ -16,6 +16,7 @@ export class Engine {
   private down: THREE.ShaderMaterial; private up: THREE.ShaderMaterial; private out: THREE.ShaderMaterial; scale = 1; samples = 4; w = 1; h = 1; private frame = 0;
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', reversedDepthBuffer: true, stencil: false });
+    this.renderer.debug.checkShaderErrors = location.search.includes('check'); // asking makes the page wait for the graphics driver
     this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.autoClear = false; this.renderer.info.autoReset = false;
     this.quad.frustumCulled = false; this.qs.add(this.quad);
     const m = (u: Record<string, THREE.IUniform>, f: string, blend = false) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: FS, fragmentShader: `precision highp float; varying vec2 v; ${f}`, depthTest: false, depthWrite: false, blending: blend ? THREE.AdditiveBlending : THREE.NoBlending, transparent: blend });
@@ -41,6 +42,13 @@ void main(){ vec2 c=v-.5; float r2=dot(c,c); vec3 a=texture2D(t,v).rgb;
     let a = W, b = H; for (let i = 0; i < LEVELS; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); this.chain.push(new THREE.WebGLRenderTarget(a, b, { ...SMALL, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); }
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
+  /** Has the graphics driver prepare these things ahead, hidden or not, without a frame waiting for it. Drawing anything before it is prepared would hold up the whole page, on some computers for many seconds. */
+  async ready(things: THREE.Object3D[], scene: THREE.Scene) {
+    const r = this.renderer, was = r.getRenderTarget(), seen = new Set<string>(), one: THREE.Object3D[] = []; for (const t of things) t.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined, k = m && m.uuid + (o as THREE.InstancedMesh).isInstancedMesh; if (k && !seen.has(k)) { seen.add(k); one.push(o); } });
+    r.setRenderTarget(this.hdr); const done = one.map(o => { const kids = o.children; o.children = []; const p = r.compileAsync(o as unknown as THREE.Scene, this.camera, scene); o.children = kids; return p; }); r.setRenderTarget(was); await Promise.all(done);
+  }
+  /** The same for the last steps of every picture. */
+  finish() { return this.ready([this.down, this.up, this.out].map(m => new THREE.Mesh(tri, m)), this.qs); }
   get px() { return this.renderer.getPixelRatio() * this.scale; }
   private pass(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) { this.quad.material = mat; this.renderer.setRenderTarget(to); this.renderer.render(this.qs, this.qc); }
   render(extra?: (r: THREE.WebGLRenderer, hdr: THREE.WebGLRenderTarget) => void) {

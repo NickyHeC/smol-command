@@ -31,9 +31,9 @@ export function card(t: Task, go: Go, where: 'planet' | 'board', quick?: Node, b
 }
 export const groups = (tasks: Task[], draw: (t: Task) => Node) => ORDER.map(s => { const l = tasks.filter(t => t.status === s); return l.length ? h('section', { cls: 'sec' + (s === 'you' ? ' need' : s === 'failed' ? ' bad' : '') }, h('h3', null, STATUS[s], h('i', null, l.length)), l.map(draw)) : null; });
 
-export function planet(id: string, go: Go) {
+export function planet(id: string, go: Go, deploy: () => void) {
   const w = WORLDS.find(x => x.id === id)!;
-  return h('section', { cls: 'panel side', 'aria-label': w.name }, head(go, w.name, w.what), h('div', { cls: 'pbody' }, w.why && h('p', { cls: 'note' }, w.why), h('dl', { cls: 'facts' }, h('dt', null, 'Linked to'), h('dd', { cls: 'tied' }, pairs(WORLDS.map(x => [x.id, x.uses])).filter(l => l.includes(id)).map(l => l[0] === id ? l[1] : l[0]).map(o => h('button', { onclick: () => go('planet:' + o) }, nameOf(o)))), h('dt', null, 'Size'), h('dd', null, `${w.size} MB of code`)), today(go, id, 4), groups(TASKS.filter(t => t.planet === id), t => card(t, go, 'planet')), parked(id, go)));
+  return h('section', { cls: 'panel side', 'aria-label': w.name }, head(go, w.name, w.what), h('div', { cls: 'pbody' }, w.why && h('p', { cls: 'note' }, w.why), h('dl', { cls: 'facts' }, h('dt', null, 'Linked to'), h('dd', { cls: 'tied' }, pairs(WORLDS.map(x => [x.id, x.uses])).filter(l => l.includes(id)).map(l => l[0] === id ? l[1] : l[0]).map(o => h('button', { onclick: () => go('planet:' + o) }, nameOf(o)))), h('dt', null, 'Size'), h('dd', null, `${w.size} MB of code`)), today(go, id, 4), groups(TASKS.filter(t => t.planet === id), t => card(t, go, 'planet')), parked(id, go)), h('div', { cls: 'pfoot' }, h('button', { cls: 'btn go', onclick: deploy }, 'Deploy here')));
 }
 export function centre(go: Go, deploy: () => void) {
   return h('section', { cls: 'panel side', 'aria-label': CENTRE }, head(go, CENTRE, 'The place everything is sent from and comes home to'), h('div', { cls: 'pbody' },

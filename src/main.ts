@@ -7,6 +7,7 @@ import { HullLight } from './gfx/hull.ts';
 import { inkU } from './gfx/ink.ts';
 import { Planet } from './gfx/planet.ts';
 import { bakePlanet, type PlanetMaps } from './gfx/planet-bake.ts';
+import { readHeight, readList, readPlanet, type List } from './gfx/planet-files.ts';
 import { ribbonOf, Ships, type ShipVisual } from './gfx/ship.ts';
 import { Selection } from './ui/select.ts';
 import { Sky } from './gfx/sky.ts';
@@ -16,7 +17,7 @@ import { EVERY, note, step } from './day.ts';
 import { FEED, read, when, type Feed } from './feed.ts';
 import { BOARDS, CENTRE, GREY, SPARE, TASKS, tasksOf } from './tasks.ts';
 import type { Ship } from './types.ts';
-import { h } from './ui/dom.ts';
+import { github, h } from './ui/dom.ts';
 import { Labels } from './ui/labels.ts';
 import * as control from './ui/control.ts';
 import { choose, PROJECTS, projectOf, renew, send, type Draft } from './control.ts';
@@ -29,13 +30,17 @@ import { hoursNow, sunAt, WORLDS } from './world/system.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!, ui = document.querySelector<HTMLElement>('#ui')!, q = new URLSearchParams(location.search);
-const boot = h('div', { cls: 'boot', role: 'status' }, 'Opening the chart'); ui.append(boot);
+const boot = h('div', { cls: 'boot', role: 'status' }, 'Opening the map'); ui.replaceChildren(boot);
+/** The page cannot go on: says so, and what to do. */
+const stuck = (...say: string[]) => { document.body.replaceChildren(h('div', { cls: 'stuck', role: 'alert' }, ...say.map(s => h('p', null, s)), h('button', { cls: 'btn go', onclick: () => location.reload() }, 'Try again'))); };
+canvas.addEventListener('webglcontextlost', () => stuck('The graphics chip of this computer stopped drawing the page.', 'Closing other tabs and heavy programs often helps.'));
+const draw = () => { try { return new Engine(canvas); } catch (x) { stuck('This page is drawn in 3D, and 3D is switched off in this browser.', 'In Chrome or Edge, open Settings, search for “graphics acceleration”, switch it on and restart the browser.'); throw x; } };
 
 // ------------------------------------------------------------------ the two places: the map, and space itself
 const HOURS: [string, number | null][] = [['Now', null], ['Morning', 8], ['Noon', 12], ['Dusk', 18.6], ['Night', 23.5]];
 let wereShown = false;
 let pinned: number | null = q.has('hour') ? +q.get('hour')! : null, now = 0;
-const e = new Engine(canvas), sun = V(); sunAt(pinned ?? hoursNow(), sun);
+const e = draw(), sun = V(); sunAt(pinned ?? hoursNow(), sun);
 const sky = new Sky(e.renderer, sun), space = new THREE.Scene(), casters = new THREE.Scene(), light = new HullLight(sun, 4096); light.uniforms.tEnv.value = sky.target.texture; light.radius = 62;
 const station = new Station(light); station.place(V(), STAND); space.add(station.group); casters.add(station.casters);
 const ships = new Ships(light); space.add(ships.group); casters.add(ships.casters);
@@ -132,7 +137,7 @@ function updateSpare(dt: number, rest: boolean) {
 type Kind = 'chart' | 'centre' | 'board' | 'planet' | 'ship';
 const split = (v: string) => { const i = v.indexOf(':'); return (i < 0 ? [v, ''] : [v.slice(0, i), v.slice(i + 1)]) as [Kind, string]; };
 const known = (v: string) => { const [k, id] = split(v); return k === 'chart' || k === 'centre' || (k === 'planet' && worlds.has(id)) || (k === 'ship' && crafts.has(id)) || (k === 'board' && !!control.tabName(id)); };
-const rig = new Rig(chartShot), sound = new Sound(), music = new Music(); let view = 'chart', where: 'chart' | 'space' = 'chart', focus = 'centre', dive: { to: string; until: number } | null = null, rise = 0, paper = 1, appear = 1;
+const rig = new Rig(chartShot), sound = new Sound(), music = new Music(); let view = 'chart', where: 'chart' | 'space' = 'chart', focus = 'centre', dive: { to: string; until: number } | null = null, rise = 0, /** The flight up goes straight on to the map. */ through = false, paper = 1, appear = 1;
 /** A finished ship pressed beside its planet: the view stays there with it, though its place is in the circle. */
 let kept = '';
 const focusOf = (v: string) => { const [k, id] = split(v); return k === 'planet' ? id : k === 'ship' && (!inCircle(id) || id === kept) ? shipOf(id).planet : 'centre'; };
@@ -142,13 +147,15 @@ const shotOf = (v: string): Shot => { const [k, id] = split(scene(v)); return k 
 const outside = (f: string) => f === 'centre' ? centreShot : planetShot(f);
 const anchor = (id: string) => id === 'centre' ? { s: V(), c: V(), k: STATION_SCALE } : { s: worlds.get(id)!.group.position, c: chart.worlds.get(id)!.pos, k: chart.worlds.get(id)!.r / worlds.get(id)!.spec.radius };
 /** The same picture seen from the other place: one world's position and size swapped for the other's, so the cut between them cannot be seen. */
-const across = (id: string, p: Pose, toChart: boolean): Pose => { const a = anchor(id), m = (v: THREE.Vector3) => toChart ? v.clone().sub(a.s).multiplyScalar(a.k).add(a.c) : v.clone().sub(a.c).divideScalar(a.k).add(a.s); return { ...p, pos: m(p.pos), look: m(p.look) }; };
+const spotIn = (id: string, v: THREE.Vector3, toChart: boolean) => { const a = anchor(id); return toChart ? v.clone().sub(a.s).multiplyScalar(a.k).add(a.c) : v.clone().sub(a.c).divideScalar(a.k).add(a.s); }, across = (id: string, p: Pose, toChart: boolean): Pose => ({ ...p, pos: spotIn(id, p.pos, toChart), look: spotIn(id, p.look, toChart) });
 const place = (w: typeof where) => { where = w; document.body.classList.toggle('onmap', w === 'chart'); e.scene = w === 'chart' ? chart.scene : space; e.scene.add(sky.group); };
 let stood = 'chart';
+/** Whether space is prepared; what was asked for before it was; and the words that say so. */
+let near = false, held = ''; const hold = h('div', { cls: 'toast', role: 'status' }, 'Getting the close view ready');
 function go(v: string) {
-  if (!known(v)) return; shutForm(); const was = view, before = scene(), [k, id] = split(v); kept = k === 'ship' && where === 'space' && !rise && before === 'planet:' + shipOf(id).planet ? id : ''; const f = focusOf(v); view = v; const still = where === 'space' && !rise && before === scene(v); if (!still) labels.clear(); tipFor(null); chart.hover = null; rise = 0; shutKey();
-  if (v === 'chart') { dive = null; if (where === 'space') { focus = focusOf(was); const top = outside(focus), T = rig.reduced || top(now).pos.distanceTo(rig.cur.pos) < 2 ? .01 : 1.8; rig.go(top, now, T); rise = now + T * .86; } else rig.go(chartShot, now, 2.2); }
-  else if (where === 'chart') { chart.hover = f === 'centre' ? { kind: 'station', id: f } : { kind: 'planet', id: f }; dive = { to: v, until: now + (rig.reduced ? 0 : 2.3) }; const first = outside(f); rig.go(t => across(f, first(t), true), now, 2.4); }
+  if (!known(v)) return; if (v !== 'chart' && !near) { held = v; if (!hold.isConnected) ui.append(hold); return; } held = ''; hold.remove(); shutForm(); const was = view, before = scene(), [k, id] = split(v); kept = k === 'ship' && where === 'space' && !rise && before === 'planet:' + shipOf(id).planet ? id : ''; const f = focusOf(v); view = v; const still = where === 'space' && !rise && (before === scene(v) || (before.startsWith('board:') && v.startsWith('board:'))); if (!still) labels.clear(); tipFor(null); chart.hover = null; rise = 0; shutKey();
+  if (v === 'chart') { dive = null; if (where === 'space') { focus = focusOf(was); const top = outside(focus), T = rig.reduced || top(now).pos.distanceTo(rig.cur.pos) < 2 ? .01 : 1.8; through = split(was)[0] === 'board' && !rig.reduced; if (through) { rig.go(t => across(focus, chartShot(t), false), now, 3.4); rise = now + 1.3; } else { rig.go(top, now, T); rise = now + T * .86; } } else rig.go(chartShot, now, 2.2); }
+  else if (where === 'chart') { chart.hover = f === 'centre' ? { kind: 'station', id: f } : { kind: 'planet', id: f }; /* To Mission Control it is one flight, which goes on through the change of scene. */ const deck = k === 'board', end = deck ? boardShot : outside(f); dive = { to: v, until: now + (rig.reduced ? 0 : deck ? 1.75 : 2.3) }; rig.go(t => across(f, end(t), true), now, deck ? 3.4 : 2.4); }
   else if (before !== scene(v) && focus !== f) { rig.go(shotOf(v), now); }
   else { dive = null; if (!still) rig.go(shotOf(v), now); } stood = scene();
   if (was !== v) sound.whoosh(); if (!rise) focus = f; if (f !== 'centre' && v !== 'chart') want(f); show(); hud(); location.hash = v === 'chart' ? '' : v; canvas.setAttribute('aria-label', v === 'chart' ? 'Map of the system' : 'View of ' + nameOf(v));
@@ -157,13 +164,18 @@ const nameOf = (v: string) => { const [k, id] = split(v); return k === 'ship' ? 
 const back = () => { const [k] = split(view); go(k === 'ship' ? scene() : k === 'board' ? 'centre' : 'chart'); };
 
 // ------------------------------------------------------------------ baking worlds, a little each frame
-const queue: { id: string; size: number; g?: Generator<number, PlanetMaps> }[] = WORLDS.map(w => ({ id: w.id, size: 512 }));
+let list: List = {}; const heights = new Map<string, ReturnType<typeof readHeight>>();
+const queue: { id: string; size: number; g?: Generator<number, PlanetMaps>; reading?: boolean; paint?: boolean }[] = WORLDS.map(w => ({ id: w.id, size: 512 }));
 const want = (id: string) => { if ((worlds.get(id)!.maps?.size ?? 0) < 1024 && !queue.some(j => j.id === id && j.size === 1024)) queue.push({ id, size: 1024 }); };
+const got = (j: typeof queue[number], m: PlanetMaps) => { queue.splice(queue.indexOf(j), 1); const p = worlds.get(j.id)!, old = p.maps; p.setMaps(m); chart.setMaps(j.id, m); old?.dispose(); };
+/** Most worlds come as pictures. One without any, or whose pictures do not arrive, is painted here. */
+function readOne(j: typeof queue[number]) { if (j.reading) return; j.reading = true; heights.get(j.id)!.then(t => readPlanet(e.renderer, j.id, j.size, list, t)).then(m => got(j, m), () => { j.paint = true; }); }
 function bakeSome(ms: number) {
+  if (!chart.solid) return;
   const t = performance.now(); while (performance.now() - t < ms) {
     const still = !rig.moving && !dive && !rise, at = queue.findIndex(j => j.size === 512 || (still && scene() === 'planet:' + j.id)); if (at < 0) return;
-    const j = queue[at]; j.g ??= bakePlanet(e.renderer, j.id as never, j.size); const s = j.g.next(); if (!s.done) { if (j.size > 512) return; continue; }
-    queue.splice(at, 1); const p = worlds.get(j.id)!, old = p.maps; p.setMaps(s.value); chart.setMaps(j.id, s.value); old?.dispose();
+    const j = queue[at]; if (list[j.id] && !j.paint) return readOne(j); j.g ??= bakePlanet(e.renderer, j.id as never, j.size); const s = j.g.next(); if (!s.done) { if (j.size > 512 || s.value < 0) return; continue; }
+    got(j, s.value);
   }
 }
 
@@ -171,7 +183,7 @@ function bakeSome(ms: number) {
 const labels = new Labels(); const chosen = new Selection(); document.body.insertBefore(chosen.el, ui); document.body.insertBefore(labels.el, ui); let panel: HTMLElement | null = null, keyEl: HTMLElement | null = null;
 const mode = h('span', { cls: 'mode demo' }, 'Example day'), top = h('div', { cls: 'top' }, h('button', { 'aria-label': 'smol command, back to the map', onclick: () => go('chart') }, h('b', null, 'smol command')), mode), clock = h('div', { cls: 'clock' }), foot = h('div', { cls: 'foot' }), tip = h('div', { cls: 'tip', hidden: true });
 const duo = h('div', { cls: 'duo' }, h('button', { cls: 'btn go', onclick: () => deploy({}) }, 'Deploy'), h('button', { cls: 'btn', onclick: () => go('board:coding') }, 'Open Mission Control'));
-ui.replaceChildren(top, clock, foot, duo, tip);
+ui.replaceChildren(top, clock, foot, duo, tip, boot);
 const turn = () => { pinned = HOURS[(HOURS.findIndex(x => x[1] === pinned) + 1) % HOURS.length][1]; hud(); }, shutKey = () => { keyEl?.remove(); keyEl = null; }, showKey = () => { if (keyEl) return shutKey(); keyEl = panels.key(shutKey); ui.append(keyEl); };
 /** New facts in the panel that is open, without losing your place in it. */
 function refresh() {
@@ -196,11 +208,11 @@ async function order(d: Draft) {
   control.sent(d.box); shutForm(); refresh(); sound.whoosh(); toast(`Sent to ${panels.nameOf(c.planet)}. Its ship shows once the work begins.`, 'See the planet', () => go('planet:' + c.planet)); next = now + 5;
 }
 let bread: HTMLElement | null = null; function toast(words: string, more: string, f: () => void) { bread?.remove(); const b = bread = h('div', { cls: 'toast', role: 'status' }, words, ' ', h('button', { onclick: () => { b.remove(); f(); } }, more)); ui.append(b); setTimeout(() => b.remove(), 7000); }
-function show(focus = true) { panel?.remove(); const [k, id] = split(view); panel = k === 'chart' ? null : k === 'planet' ? panels.planet(id, go) : k === 'ship' ? panels.ship(id, go, scene()) : k === 'board' ? control.deck({ go, deploy }, id) : panels.centre(go, () => deploy({})); if (panel) { ui.append(panel); if (focus) panel.querySelector<HTMLElement>('h2[tabindex], main')?.focus({ preventScroll: true }); } }
+function show(focus = true) { const old = panel; old?.remove(); const [k, id] = split(view); panel = k === 'chart' ? null : k === 'planet' ? panels.planet(id, go, () => deploy({ planet: id as never })) : k === 'ship' ? panels.ship(id, go, scene()) : k === 'board' ? control.deck({ go, deploy }, id) : panels.centre(go, () => deploy({})); if (panel) { /* One window takes the place of another at once; only the first one fades in. */ if (old) panel.style.animation = 'none'; ui.append(panel); if (focus) panel.querySelector<HTMLElement>('h2[tabindex], main')?.focus({ preventScroll: true }); } }
 const KEYS: Record<string, [string, () => void]> = { m: ['Map', () => go('chart')], h: [CENTRE, () => go('centre')], d: ['Deploy', () => deploy({})], b: ['Mission Control', () => go('board:coding')], t: ['Light', turn], s: ['Sound', () => { sound.toggle(); hud(); }], n: ['Music', () => { music.toggle(); hud(); }], '?': ['Key', showKey] };
 function hud() {
   const at = (document.activeElement as HTMLElement | null)?.dataset.k; foot.replaceChildren(...Object.entries(KEYS).filter(([k]) => !(k === 'm' && view === 'chart' && !rig.panned) && !(k === 'h' && view === 'centre')).map(([k, [t, f]]) => h('button', { 'data-k': k, onclick: f, ...(k === 's' || k === 'n' ? { 'aria-pressed': String(k === 's' ? sound.on : music.on) } : {}) }, h('kbd', null, k.toUpperCase()), ' ', t)));
-  const hr = pinned ?? hoursNow(), name = HOURS.find(x => x[1] === pinned)?.[0]; clock.replaceChildren(h('button', { onclick: turn }, `Light: ${pinned === null ? '' : (name ?? '') + ' '}${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')}`)); if (at) foot.querySelector<HTMLElement>(`[data-k="${at}"]`)?.focus();
+  const hr = pinned ?? hoursNow(), name = HOURS.find(x => x[1] === pinned)?.[0]; clock.replaceChildren(h('button', { onclick: turn }, `Light: ${pinned === null ? '' : (name ?? '') + ' '}${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')}`), github()); if (at) foot.querySelector<HTMLElement>(`[data-k="${at}"]`)?.focus();
 }
 const placer = new Placer(); let lastWords = 0, wordsIn = '', restless = 0, stirred = -9;
 function drawLabels() {
@@ -259,16 +271,21 @@ addEventListener('keydown', ev => {
 addEventListener('hashchange', () => { const v = decodeURIComponent(location.hash.slice(1)) || 'chart'; if (v !== view) go(v); });
 
 // ------------------------------------------------------------------ the loop: the frame rate comes first
-let scale = +(q.get('scale') ?? (devicePixelRatio >= 1.75 ? .85 : 1)), slow = 0, shift = 0, shiftTo = 0, last = performance.now(); const t0 = last;
-const size = () => { e.size(innerWidth, innerHeight, Math.min(2, devicePixelRatio), scale); inkU.uRes.value.set(Math.round(innerWidth * e.px), Math.round(innerHeight * e.px)); inkU.uPx.value = e.px; }; let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = window.setTimeout(size, 60); });
-function pace(dt: number) { if (q.has('scale') || queue.some(j => j.size === 512) || document.hidden) return; slow = dt > .0205 ? slow + 1 : Math.max(0, slow - .25); if (slow > 45 && scale > .55) { scale = Math.max(.5, scale - .1); slow = 0; size(); } }
+let scale = +(q.get('scale') ?? (devicePixelRatio >= 1.75 ? .85 : 1)), slow = 0, many = 0, shift = 0, shiftTo = 0, last = performance.now(); const t0 = last;
+const size = () => { e.size(innerWidth, innerHeight, e.samples ? Math.min(2, devicePixelRatio) : 1, scale); inkU.uRes.value.set(Math.round(innerWidth * e.px), Math.round(innerHeight * e.px)); inkU.uPx.value = e.px; }; let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = window.setTimeout(size, 60); });
+function pace(dt: number) {
+  if (q.has('scale') || queue.some(j => j.g) || document.hidden || (!near && now < 8)) return; if (dt > .0205) { slow += dt; many++; } else { slow = Math.max(0, slow - dt * .25); if (!slow) many = 0; } if (slow < 1 || many < 4) return;
+  const each = slow / many; slow = many = 0; if (scale > .5) { scale = Math.max(.5, scale - (each > .06 ? .5 : each > .035 ? .25 : .1)); size(); } else if (each > .03 && e.samples) { e.samples = 0; scale = each > .06 ? .4 : .5; size(); }
+}
+/** A slow spell makes the picture coarser. Coming back to the window is a fresh start. */
+const sharp = scale; document.addEventListener('visibilitychange', () => { if (document.hidden) return; slow = 0; if (scale !== sharp) { scale = sharp; size(); } });
 function frame(ms: number) {
   requestAnimationFrame(frame); const dt = Math.min(.1, Math.max(0, ms - last) / 1000); if (ms > last) pace((ms - last) / 1000); last = ms; now = (ms - t0) / 1000; rig.reduced = chart.reduced = reduced.matches;
   chart.hours = (chart.hours + ((((pinned ?? hoursNow()) - chart.hours + 36) % 24) - 12) * (reduced.matches ? 1 : 1 - Math.exp(-dt * 1.6)) + 24) % 24; sunAt(chart.hours, sun); light.uniforms.uSun.value.copy(sun); chart.light.uniforms.uSun.value.copy(sun); sky.sun.position.copy(sun).multiplyScalar(40); sky.sun.lookAt(0, 0, 0);
   if (now > next && !document.hidden) dayGoesOn();
   bakeSome(where === 'chart' && !rig.moving ? 9 : 4);
-  if (dive && now >= dive.until && where === 'chart') { const to = dive.to, p = across(focus, rig.cur, false); dive = null; place('space'); appear = reduced.matches ? 1 : 0; placeAtWorlds(); rig.cut(() => p, now, 1 / anchor(focus).k); rig.go(shotOf(to), now, split(to)[0] === 'board' ? undefined : .01); chart.hover = null; labels.clear(); }
-  if (rise && now >= rise && where === 'space') { rise = 0; const p = across(focus, rig.cur, true); place('chart'); paper = 0; rig.cut(() => p, now, anchor(focus).k); rig.go(chartShot, now, 2.7); focus = 'centre'; labels.clear(); }
+  if (dive && now >= dive.until && where === 'chart') { const to = dive.to; dive = null; place('space'); appear = reduced.matches ? 1 : 0; placeAtWorlds(); if (split(to)[0] === 'board') rig.over(boardShot, q => spotIn(focus, q, false), 1 / anchor(focus).k); else { const p = across(focus, rig.cur, false); rig.cut(() => p, now, 1 / anchor(focus).k); rig.go(shotOf(to), now, .01); } chart.hover = null; labels.clear(); }
+  if (rise && now >= rise && where === 'space') { rise = 0; place('chart'); paper = 0; if (through) rig.over(chartShot, q => spotIn(focus, q, true), anchor(focus).k); else { const p = across(focus, rig.cur, true); rig.cut(() => p, now, anchor(focus).k); rig.go(chartShot, now, 2.7); } focus = 'centre'; labels.clear(); }
   // The panel takes part of the window, so the subject moves over to the middle of what is left.
   const to = panel && innerWidth > 820 ? (panel.classList.contains('deck') ? -1 : 1) * (panel.offsetWidth + 24) / 2 : 0; shiftTo = to; shift = reduced.matches ? to : shift + (to - shift) * (1 - Math.exp(-dt * 4)); if (Math.abs(shift) > .5) e.camera.setViewOffset(innerWidth, innerHeight, shift, 0, innerWidth, innerHeight); else if (e.camera.view) e.camera.clearViewOffset();
   // A ship that is selected may finish and fly home, or set out again: the view goes along.
@@ -286,7 +303,10 @@ function frame(ms: number) {
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();
 }
-await sky.load().catch(() => console.warn('The sky maps could not be read, so the sky is black.'));
 { const p = chartShot(0), c = chart.opening = new THREE.PerspectiveCamera(p.fov, 1440 / 860, .1, 5000); c.position.copy(p.pos).divideScalar(wide()); c.lookAt(p.look); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
-size(); place('chart'); chart.hours = pinned ?? hoursNow(); muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); hud(); badge(); boot.remove(); requestAnimationFrame(frame);
+size(); place('chart'); chart.hours = pinned ?? hoursNow(); muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); hud(); badge(); list = await readList(); for (const id of worlds.keys()) if (list[id]) { const t = readHeight(e.renderer, id, list); heights.set(id, t); t.then(x => chart.setHeight(id, x.texture), () => { delete list[id]; }); }
+await Promise.all([e.ready(chart.inked(), chart.scene), e.finish()]); boot.remove(); last = performance.now(); requestAnimationFrame(frame);
 const first = decodeURIComponent(location.hash.slice(1)); if (first && known(first)) go(first);
+// The map is up. What is seen from close by is prepared behind it.
+const behind = e.ready([space, sky.group, casters, ...ships.all()], space), stars = sky.load().catch(() => console.warn('The sky maps could not be read, so the sky is black.'));
+await e.ready(chart.heavy(), chart.scene); chart.solid = true; await behind; await stars; near = true; if (held) go(held);

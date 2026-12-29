@@ -165,7 +165,7 @@ export interface PlanetMaps { ground: THREE.WebGLCubeRenderTarget; shape: THREE.
 const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-function cube(size: number, half: boolean, mips: boolean) {
+export function cube(size: number, half: boolean, mips: boolean) {
   return new THREE.WebGLCubeRenderTarget(size, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, anisotropy: 8 });
 }
 /** Bakes in small steps (one face of one pass at a time) so a flight can go on while it runs. */
@@ -189,6 +189,8 @@ export function* bakePlanet(renderer: THREE.WebGLRenderer, id: keyof typeof RECI
     mats.push([mk(`vec2 clouds(vec3 p){${r.clouds}} void main(){ vec3 p=faceDir(gl_FragCoord.xy); gl_FragColor=vec4(clouds(p),0,1); }`), sky0]);
     mats.push([mk(`uniform samplerCube tR; void main(){ vec3 p=faceDir(gl_FragCoord.xy); vec3 e,t; basis(p,e,t); float s=2.2/uSize; vec4 c=textureCube(tR,p); vec2 g=vec2(textureCube(tR,p+e*s).x-textureCube(tR,p-e*s).x,textureCube(tR,p+t*s).x-textureCube(tR,p-t*s).x)/(2.0*s)*.020; gl_FragColor=vec4(sat(c.x),clamp(g*.5+.5,0.0,1.0),sat(c.y)); }`), sky]);
   }
+  // The graphics driver prepares the programs on its own time; until it is done this says -1, and no frame waits for it.
+  const all = new THREE.Scene(); for (const [m] of mats) all.add(new THREE.Mesh(tri, m)); let ready = false; void renderer.compileAsync(all, cam).then(() => { ready = true; }); while (!ready) yield -1;
   const scene = new THREE.Scene(); const mesh = new THREE.Mesh(tri); mesh.frustumCulled = false; scene.add(mesh);
   let k = 0; const total = mats.length * 6;
   for (const [mat, rt] of mats) {
@@ -207,4 +209,3 @@ export function* bakePlanet(renderer: THREE.WebGLRenderer, id: keyof typeof RECI
   relief.dispose(); sky0?.dispose();
   return { ground, shape, sky, height, size, dispose() { height.dispose(); ground.dispose(); shape.dispose(); sky?.dispose(); } };
 }
-export function bakeNow<T>(g: Generator<number, T>): T { for (;;) { const s = g.next(); if (s.done) return s.value; } }

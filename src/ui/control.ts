@@ -42,13 +42,13 @@ const checks = (k: Checks) => h('span', { cls: 'st c-' + k }, svg(icon(k)), 'Che
 /** How much of a project is finished, on one line. */
 const progress = (done: number, all: number) => h('div', { cls: 'prog', role: 'img', 'aria-label': `${done} of ${all} finished` }, h('i', null, h('i', { style: `width:${done / all * 100}%` })), h('span', null, `${done} of ${all} finished`));
 function tab(c: Ctx, id: string): (Node | null)[] {
-  const note = (t: string) => h('p', { cls: 'note' }, t + (FEED ? '' : ' Example data.'));
+  const note = (t: string) => h('p', { cls: 'note', style: 'color:var(--quiet)' }, t + (FEED ? '' : ' Example data.'));
   if (id === 'development') return [note('What is being made, and how far it is.'), h('section', { cls: 'sec' }, PROJECTS.map(p => { const l = tasksOf(p.id), done = l.filter(t => t.status === 'done').length, on = l.filter(t => t.status === 'doing').length, you = l.filter(t => t.status === 'you').length, bad = l.filter(t => t.status === 'failed').length;
     return item(c, 'dev/' + p.id, p.name, p.aim, [h('span', null, p.stage), to(c, p.planet), on > 0 && h('span', { cls: 'c-working' }, `${on} under way`), you > 0 && h('span', { cls: 'c-waiting' }, `${you} waiting`), bad > 0 && h('span', { cls: 'c-failed' }, `${bad} failed`)], { title: p.name, goal: p.aim, planet: p.planet }, progress(done, l.length)); }))];
   if (id === 'fleets') {
     const out = TASKS.filter(t => t.status !== 'todo'), n = (s: Task['status']) => out.filter(t => t.status === s).length, loose = out.filter(t => FEED ? !PROJECTS.some(p => p.tasks.includes(t.id)) : t.id.startsWith('sent-'));
     const row = (t: Task) => item(c, 'fleet/' + t.id, t.title, t.said ? `You wrote: ${t.said}` : null, [tag(t.status), h('span', null, since(t)), h('span', { cls: 'st' }, svg(outline(t.ship)), CLASSES[t.ship].name), to(c, t.planet), itsShip(c, t)], draftOf(t)), by = (a: Task, b: Task) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status);
-    return [note('A fleet is a project with several agents. Every ship out there is one of them.'), h('div', { cls: 'ros' }, ORDER.filter(s => s !== 'todo').map(s => h('div', { cls: 'ro' + (n(s) ? '' : ' zero') }, h('b', null, n(s)), h('span', { cls: 'st c-' + STATE_OF[s as 'doing'] }, svg(mark(s)), STATUS[s])))),
+    return [note('A fleet is a project with several agents. Every ship out there is one of them.'), h('div', { cls: 'ros' }, ORDER.filter(s => s !== 'todo').map(s => h('div', { cls: 'ro' + (n(s) ? '' : ' zero') }, h('b', null, n(s)), h('i', { cls: 'st c-' + STATE_OF[s as 'doing'] }, svg(mark(s)), STATUS[s])))),
       loose.length ? sec(FEED ? 'No project' : 'Sent by you', plural(loose.length, 'ship'), ...loose.sort(by).map(row)) : null, ...PROJECTS.map(p => { const l = tasksOf(p.id).filter(t => t.status !== 'todo').sort(by); return l.length ? sec(p.name, plural(l.length, 'ship'), ...l.map(row)) : null; })];
   }
   if (id === 'pulls') { const all = pulls(), n = (k: Checks) => all.filter(q => q.checks === k).length; return [note('Changes that wait to be read or are still being made.'),
@@ -62,7 +62,7 @@ export function deck(c: Ctx, id: string): HTMLElement {
   return h('section', { cls: 'panel deck', 'aria-label': 'Mission Control' },
     h('nav', { 'aria-label': 'Mission Control' }, h('button', { cls: 'btn go', onclick: () => c.deploy({}) }, 'Deploy'), h('hr'), all.map(([k, t]) => h('button', { 'aria-current': k === id ? 'true' : undefined, onclick: () => c.go('board:' + k) }, t, h('i', null, BOARDS.some(x => x.id === k) ? TASKS.filter(x => x.board === k as BoardId).length : count[k] ?? '')))),
     h('main', { tabindex: '-1' }, h('div', { style: 'display:flex;justify-content:space-between;align-items:start;gap:16px' }, h('h2', null, tabName(id)), close(c.go, 'centre')),
-      b ? [h('p', { cls: 'note' }, `${b.about}${FEED ? '' : ' Example tasks: change them in src/tasks.ts.'}`), groups(TASKS.filter(t => t.board === id), t => { const x = box(c, 'task/' + t.id, t.title, draftOf(t)); return card(t, c.go, 'board', x.quick, x.el); })] : tab(c, id)));
+      b ? [h('p', { cls: 'note', style: 'color:var(--quiet)' }, `${b.about}${FEED ? '' : ' Example tasks: change them in src/tasks.ts.'}`), groups(TASKS.filter(t => t.board === id), t => { const x = box(c, 'task/' + t.id, t.title, draftOf(t)); return card(t, c.go, 'board', x.quick, x.el); })] : tab(c, id)));
 }
 
 // ------------------------------------------------------------------ Deploy
