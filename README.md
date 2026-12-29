@@ -2,7 +2,7 @@
 
 A space command centre for your projects, drawn in the browser. Each project is a planet, each task that has started is a ship, and two boards ride on the rings of the station in the middle.
 
-![The map: a white line drawing of the station and five planets on black](docs/pictures/map.jpg)
+![The map: a white line drawing of the station and eight planets on black](docs/pictures/map.jpg)
 
 Point at anything on the map and it turns from a drawing into the real thing. Press it and you fly there.
 
@@ -19,32 +19,47 @@ npm run dev
 
 Then open the address it prints. It needs no account, no server and no internet connection once installed. `npm run build` writes a version to `dist/` that any web host can serve from the root of a site.
 
-Everything in it is example data. Nothing is read from your computer and nothing is sent anywhere.
+Everything in it is example data: an ordinary working day across eight projects. Every 14 seconds something happens. A task starts and its ship leaves, one goes to review, one fails its checks, one is finished and comes home. Nothing is read from your computer and nothing is sent anywhere.
 
 ## What you see
 
 | In space | What it is |
 |---|---|
-| Planet | A project: Cloud Infra, Website, Docs, CLI and SDK, Open Source |
-| Ship | A task that has started. Blue is under way, yellow needs you, green is finished |
+| Planet | A project: API, Website, Mobile App, Cloud Infra, Docs, Wiki, CLI and SDK, Open Source |
+| Ship | A task that has started. Its colour, mark and word say how it stands |
+| Blue line | Work is under way at that planet |
 | `workstation` | The station in the middle. Finished ships park in a circle round it |
 | Big ring | The Coding Todo board |
 | Small ring | The Growth and Operation Tasks board |
 
+| How a task stands | |
+|---|---|
+| Under way | Blue, engines on |
+| Needs you | Yellow, waits for an answer from a person |
+| In review | White, someone is reading it |
+| Checks failed | Red, off its line |
+| Paused | Grey, lights out |
+| Finished | Green, parked at the workstation |
+| Not started | On its board only, no ship yet |
+
 Beside a planet, its ships fly in front of it as one fleet, with those under way in the lead. Press one to read about it.
 
-![Ships in a wedge in front of the Cloud Infra planet](docs/pictures/cloud-infra.jpg)
+![Ships in a wedge in front of the API planet, one of them with failed checks](docs/pictures/api.jpg)
 
 ![The Coding Todo board, open beside the big ring](docs/pictures/coding.jpg)
 
 | | |
 |---|---|
-| ![Open Source, a molten planet](docs/pictures/open-source.jpg) | ![Website, a living planet](docs/pictures/website.jpg) |
-| ![Docs, an ice planet](docs/pictures/docs.jpg) | ![CLI and SDK, a planet with rings](docs/pictures/cli-and-sdk.jpg) |
+| ![Mobile App, a small iron planet](docs/pictures/mobile-app.jpg) | ![Wiki, an ocean with islands](docs/pictures/wiki.jpg) |
+| ![Cloud Infra, a banded giant](docs/pictures/cloud-infra.jpg) | ![Open Source, a molten planet](docs/pictures/open-source.jpg) |
+| ![Website, a living planet](docs/pictures/website.jpg) | ![Docs, an ice planet](docs/pictures/docs.jpg) |
+
+![CLI and SDK, a planet with rings](docs/pictures/cli-and-sdk.jpg)
 
 ## Make it yours
 
-- **Tasks and boards:** [`src/tasks.ts`](src/tasks.ts). One line per task: status, planet, title, note and kind of ship.
+- **Tasks and boards:** [`src/tasks.ts`](src/tasks.ts). One line per task: status, planet, title, note, minutes since it got that status, and kind of ship.
+- **The example day:** [`src/day.ts`](src/day.ts). How often something happens, and what. Take out the call to `dayGoesOn` in `src/main.ts` to have it stand still.
 - **Planets:** [`src/world/system.ts`](src/world/system.ts). Their names, places, sizes and air.
 - **Look:** [`docs/design/art-direction.md`](docs/design/art-direction.md) says what the design is after and what it leaves out.
 

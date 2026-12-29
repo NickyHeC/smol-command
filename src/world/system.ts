@@ -21,6 +21,15 @@ export const WORLDS: World[] = ([
   { id: 'docs', name: 'Docs', what: 'How it all works', why: 'Ice keeps a record: every season is a line you can still read.',
     pos: [168, 214, -1750], chart: { pos: [98, 22, -158], r: 5.4 },
     spec: { radius: 44, tilt: [-.2, .1], spin: .0012, phase: 1.9, atmo: { ray: [7.2, 12.6, 21.6], mie: 4.5, mieCol: [.9, .96, 1], H: 0.00222, top: 1.0153, g: .7 } } },
+  { id: 'api', name: 'API', what: 'What everything else talks to', why: 'A plain, hard world that carries the rest. Everything leans on it.',
+    pos: [-1010, -96, 560], chart: { pos: [-116, 4, 58], r: 8.6 },
+    spec: { radius: 64, tilt: [.1, .2], spin: .0012, phase: .4, atmo: null } },
+  { id: 'wiki', name: 'Wiki', what: 'What the team knows', why: 'One ocean and many small islands, each written by someone else.',
+    pos: [610, -70, 1060], chart: { pos: [58, -2, 104], r: 7.4 },
+    spec: { radius: 58, tilt: [.1, -.2], spin: .0014, phase: .2, seaGloss: 1, atmo: { ray: [18.0, 45.0, 104.4], mie: 16.2, mieCol: [1, 1, 1], abs: [3.6, 3.6, 0.0], H: 0.00233, top: 1.0200, g: .78 } } },
+  { id: 'mobile', name: 'Mobile App', what: 'The one in your pocket', why: 'Small, dense and always close by.',
+    pos: [90, 130, -1290], chart: { pos: [18, 20, -176], r: 5.6 },
+    spec: { radius: 34, tilt: [.4, .1], spin: .0016, phase: 2.0, metal: 1, atmo: null } },
 ] as World[]).map(w => ({ ...w, pos: w.pos.map(x => x * APART) as World['pos'] }));
 /** The sun stands where the clock puts it: noon behind you, evening to the right, midnight behind the worlds. */
 export function sunAt(hours: number, out: { set(x: number, y: number, z: number): unknown }) { const a = (hours / 24) * Math.PI * 2 - Math.PI, el = .30; out.set(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)); }

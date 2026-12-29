@@ -9,11 +9,11 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2
 interface World { id: PlanetId; planet: Planet; pos: THREE.Vector3; r: number; reveal: number; want: number; wire: Lines; ink: THREE.Mesh; ring: Lines | null }
 interface Centre { id: 'station'; pos: THREE.Vector3; r: number }
 const CENTRE: Centre = { id: 'station', pos: V(), r: PARK * STATION_SCALE };
-export interface Mark { id: string; data: Ship; cls: ShipClass; state: ShipState; pos: THREE.Vector3; at: Place; ang: number; hover: number; size: number; vis: ShipVisual; bow: number; screen: THREE.Vector3 }
+export interface Mark { id: string; data: Ship; cls: ShipClass; state: ShipState; pos: THREE.Vector3; at: Place; ang: number; hover: number; size: number; vis: ShipVisual; bow: number; screen: THREE.Vector3; from: { pos: THREE.Vector3; t0: number } | null }
 /** A ship's place: an angle and a distance round its world. */
 interface Place { w: Pick<World, 'id' | 'pos' | 'r'> | Centre; ang: number; rad: number }
 export type Hit = { kind: 'planet' | 'ship' | 'station'; id: string } | null;
-const COL: Record<ShipState, RGB> = { working: INK.blue, waiting: INK.amber, docked: INK.green };
+const COL: Record<ShipState, RGB> = { working: INK.blue, waiting: INK.amber, review: INK.silver, paused: INK.dim, failed: INK.red, docked: INK.green };
 const O = (p: number[][], z?: [number, number][][]) => ({ p, z: z ?? [] });
 /** Ship glyphs: the plan of each class, nose up. Closed outline, then inner strokes. */
 const GLYPH: Record<ShipClass, { p: number[][]; z: [number, number][][] }> = {
@@ -66,10 +66,10 @@ export class Chart {
   setMaps(id: string, m: Parameters<Planet['setMaps']>[0]) { const w = this.worlds.get(id); if (!w) return; w.planet.setMaps(m); w.wire.mat.uniforms.tH.value = m.height.texture; (w.ink.material as THREE.ShaderMaterial).uniforms.tH.value = m.height.texture; }
   /** Ships in: where each one is, and which worlds have some at work. */
   sync(ships: Ship[], now: number) {
-    this.out = new Map(); for (const x of ships) if (x.state !== 'docked') this.out.set(x.planet, (this.out.get(x.planet) ?? 0) + 1);
+    this.out = new Map(); for (const x of ships) if (x.state === 'working') this.out.set(x.planet, (this.out.get(x.planet) ?? 0) + 1);
     // Finished ships lie in the circle round the centre, noses out, each in the same place as in space. Every other ship is drawn at its own world.
     const groups = new Map<string, Ship[]>(); for (const x of ships) { const k = x.state === 'docked' ? 'park' : x.planet, a = groups.get(k) ?? []; a.push(x); groups.set(k, a); }
-    this.marks.clear(); for (const [k, list] of groups) list.forEach((x, i) => { const at = this.slot(x, k, i, list.length), ang = this.angle(at, x.state, now), vis: ShipVisual = { cls: x.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 1, engine: 0, solid: 0, seed: this.marks.size, beacon: [0, 0, 0], visible: true }; this.marks.set(x.id, { id: x.id, data: x, cls: x.kind, state: x.state, pos: this.spot(at.w, ang, at.rad), at, ang, hover: 0, size: 1, vis, bow: this.face(at, ang), screen: V() }); });
+    const old = new Map(this.marks), first = !old.size; this.marks.clear(); for (const [k, list] of groups) list.forEach((x, i) => { const at = this.slot(x, k, i, list.length), ang = this.angle(at, x.state, now), vis: ShipVisual = { cls: x.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 1, engine: 0, solid: 0, seed: this.marks.size, beacon: [0, 0, 0], visible: true }, was = old.get(x.id), pos = this.spot(at.w, ang, at.rad), start = was?.pos ?? V(0, 4, 0), from = !first && !this.reduced && start.distanceTo(pos) > 25 ? { pos: start.clone(), t0: now } : was?.from ?? null; this.marks.set(x.id, { from, id: x.id, data: x, cls: x.kind, state: x.state, pos: from ? start.clone() : pos, at, ang, hover: was?.hover ?? 0, size: 1, vis, bow: was?.bow ?? this.face(at, ang), screen: V() }); });
     this.edge.clear(); for (const m of this.marks.values()) this.edge.set(m.at.w.id, Math.max(this.edge.get(m.at.w.id) ?? 0, m.at.rad));
     const l = this.routes.clear(); for (const w of this.worlds.values()) l.circle(w.pos, w.r + 2.8, INK.dim, .4, .9); l.done();
   }
@@ -124,10 +124,12 @@ export class Chart {
     const f = h / 2 / Math.tan(cam.fov * Math.PI / 360); const g = this.glyphs.clear(); const vis: ShipVisual[] = []; const Q = new THREE.Quaternion();
     for (const m of this.marks.values()) {
       const on = H?.kind === 'ship' && H.id === m.id; m.hover += ((on ? 1 : 0) - m.hover) * (1 - Math.exp(-dt * (this.reduced ? 60 : 9))); const work = m.state === 'working', want = this.angle(m.at, m.state, t);
-      m.ang = want; m.pos.copy(this.spot(m.at.w, m.ang, m.at.rad)); const yaw = this.face(m.at, m.ang);
+      m.ang = want; m.pos.copy(this.spot(m.at.w, m.ang, m.at.rad)); let yaw = this.face(m.at, m.ang);
+      // One that has just been sent, or is on its way home, flies there.
+      if (m.from) { const x = (t - m.from.t0) / 4.5, to = m.pos.clone(); if (x >= 1) m.from = null; else { const d = to.clone().sub(m.from.pos); m.pos.lerpVectors(m.from.pos, to, ease(Math.max(0, x))); if (x < .8) yaw = Math.atan2(d.x, d.z); } }
       const dy = Math.atan2(Math.sin(yaw - m.bow), Math.cos(yaw - m.bow)); m.bow += Math.abs(dy) < .02 ? dy : dy * (1 - Math.exp(-dt * 1.6)); const px = 9.5; const dist = m.pos.distanceTo(cam.position); m.size = px / f * dist * (1 + m.hover * 3.4); const q = m.pos.clone().project(cam); m.screen.set((q.x * .5 + .5) * w, (-q.y * .5 + .5) * h, q.z);
       const real = ease(this.allReal ? 1 : (m.hover - .15) / .8); const c = Math.cos(m.bow), s = Math.sin(m.bow); const P = (a: number[]) => ({ x: m.pos.x + (a[0] * c + a[1] * s) * m.size, y: m.pos.y, z: m.pos.z + (-a[0] * s + a[1] * c) * m.size }); const G = GLYPH[m.cls], col = COL[m.state], al = (m.state === 'docked' ? .85 : 1) * (1 - real);
-      if (al > .01) { const n = G.p.length; for (let i = 0; i < n; i++) g.seg(P(G.p[i]), P(G.p[(i + 1) % n]), col, al, 1.25); for (const z of G.z) for (let i = 0; i < z.length - 1; i++) g.seg(P(z[i]), P(z[i + 1]), col, al * .7, 1); if (m.state === 'waiting') g.circle(m.pos, m.size * (1.55 + (this.reduced ? 0 : .12 * Math.sin(t * 2))), INK.amber, .9, 1.2, 0, 28); }
+      if (al > .01) { const n = G.p.length; for (let i = 0; i < n; i++) g.seg(P(G.p[i]), P(G.p[(i + 1) % n]), col, al, 1.25); for (const z of G.z) for (let i = 0; i < z.length - 1; i++) g.seg(P(z[i]), P(z[i + 1]), col, al * .7, 1); if (m.state === 'waiting') g.circle(m.pos, m.size * (1.55 + (this.reduced ? 0 : .12 * Math.sin(t * 2))), INK.amber, .9, 1.2, 0, 28); if (m.state === 'failed') g.circle(m.pos, m.size * 1.6, INK.red, .9, 1.2, 3, 28); }
       if (real > .001) { m.vis.pos.copy(m.pos); m.vis.quat.copy(Q.setFromEuler(new THREE.Euler(0, m.bow, 0))); m.vis.scale = m.size; m.vis.solid = real; m.vis.engine = work ? .7 : 0; vis.push(m.vis); }
     }
     g.done(); this.ships.update(vis, cam.position, t, inkU.uPx.value);

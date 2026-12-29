@@ -10,52 +10,67 @@ export const BOARDS: { id: BoardId; name: string; ring: string; about: string }[
 ];
 
 /**
- * Template tasks, all of them invented. Replace them with your own.
- * Each line is: status, planet, title, note, kind of ship.
- * Status: 'todo' stays on the board, 'doing' flies at its planet, 'you' waits there for a person, 'done' parks round the centre.
+ * An ordinary working day, all of it invented. Replace it with your own.
+ * Each line is: status, planet, title, note, minutes since it got that status, kind of ship.
+ *   'todo'    not started, on its board only      'review'  waiting for someone to read it
+ *   'doing'   under way, engines on               'paused'  set aside for now
+ *   'you'     waits for an answer from a person   'failed'  its checks failed
+ *   'done'    finished, parked round the centre
  */
-type Row = [Status, PlanetId, string, string, ShipClass?];
+type Row = [Status, PlanetId, string, string, number?, ShipClass?];
 const coding: Row[] = [
-  ['you', 'cloud', 'Choose a second region', 'Two regions are priced and tested. Someone has to pick one.', 'kite'],
-  ['doing', 'cloud', 'Scale workers by queue length', 'Start more workers when jobs wait longer than a minute.'],
-  ['doing', 'cloud', 'Rotate the logs nightly', 'Keep thirty days, compress the rest.', 'hauler'],
-  ['todo', 'cloud', 'Practise restoring a backup', 'Restore into an empty database and time it.'],
-  ['done', 'cloud', 'Health check for every service', 'One address that answers yes or no.'],
-  ['done', 'cloud', 'Alert when a disk is nearly full', 'Warn at eighty percent.', 'dart'],
-  ['doing', 'website', 'Make the home page load in a second', 'Smaller pictures first, then fewer scripts.'],
+  ['doing', 'api', 'Rate limits per key', 'Count calls each minute and answer politely when it is too many.', 42],
+  ['doing', 'api', 'Page through long lists', 'A hundred at a time, with a pointer to the next hundred.', 18, 'dart'],
+  ['review', 'api', 'Sign in with a passkey', 'Works in every current browser. Needs a second pair of eyes.', 65, 'kite'],
+  ['failed', 'api', 'Upgrade the database', '2 of 214 tests fail on the new version.', 26, 'hauler'],
+  ['todo', 'api', 'Tell other services when a job ends', 'One call out, tried again if nobody answers.'],
+  ['todo', 'api', 'Remove the old v1 routes', 'Nobody has used them for a month.'],
+  ['done', 'api', 'Clearer error codes', 'Every error says what to do next.', 190],
+  ['doing', 'website', 'Make the home page load in a second', 'Smaller pictures first, then fewer scripts.', 33],
+  ['doing', 'website', 'Shorter sign-up form', 'Three questions in place of nine.', 9, 'fork'],
+  ['review', 'website', 'Fix the menu on small screens', 'It covered the first button.', 48, 'dart'],
   ['todo', 'website', 'Dark theme', 'Follow the setting of the reader’s computer.'],
-  ['todo', 'website', 'Fix the menu on small screens', 'It covers the first button.'],
-  ['done', 'website', 'New pricing page', 'Three plans, one table, no surprises.', 'fork'],
-  ['done', 'website', 'Alt text for every picture', 'Checked with a screen reader.', 'kite'],
-  ['doing', 'docs', 'Rewrite the quick start', 'From nothing to a first result in five minutes.', 'hauler'],
+  ['todo', 'website', 'Cookie notice in plain words', 'Two buttons of the same size.'],
+  ['done', 'website', 'Alt text for every picture', 'Checked with a screen reader.', 150, 'kite'],
+  ['doing', 'mobile', 'Work without a connection', 'Keep changes on the phone and send them later.', 71, 'hauler'],
+  ['doing', 'mobile', 'Fix the crash when the screen turns', 'Reported four times since this morning.', 6, 'dart'],
+  ['you', 'mobile', 'Choose the new app icon', 'Three are drawn. Someone has to pick one.', 95, 'fork'],
+  ['todo', 'mobile', 'Widget for the home screen', 'Today’s numbers at a glance.'],
+  ['todo', 'mobile', 'Larger text setting', 'Every screen has to survive it.'],
+  ['done', 'mobile', 'Shrink the download by a third', 'Old pictures and an unused library are gone.', 220],
+  ['you', 'cloud', 'Choose a second region', 'Two regions are priced and tested.', 110, 'kite'],
+  ['paused', 'cloud', 'Move old logs to cheaper storage', 'Waits for the new contract.', 380, 'hauler'],
+  ['todo', 'cloud', 'Practise restoring a backup', 'Restore into an empty database and time it.'],
+  ['done', 'cloud', 'Alert when a disk is nearly full', 'Warns at eighty percent.', 240, 'dart'],
+  ['review', 'docs', 'Rewrite the quick start', 'From nothing to a first result in five minutes.', 84, 'hauler'],
   ['todo', 'docs', 'Test every code sample', 'Run them all on each release.'],
-  ['done', 'docs', 'Search that forgives typing mistakes', 'Close matches come up too.'],
-  ['done', 'docs', 'One page for each error message', 'What it means and what to do next.', 'hauler'],
-  ['doing', 'cli', 'Python SDK: retry when the network drops', 'Three tries, waiting longer each time.'],
-  ['doing', 'cli', 'Shell completion', 'For bash, zsh and fish.', 'dart'],
-  ['you', 'cli', 'Agree the name of the new command', 'Short and easy to remember, or long and clear?', 'fork'],
-  ['todo', 'cli', 'TypeScript SDK: stream the output', 'Show each line as it arrives.'],
-  ['done', 'cli', 'Friendlier error messages', 'Say what went wrong and how to put it right.'],
-  ['done', 'cli', 'One command to install it', 'The same on every system.'],
-  ['doing', 'open', 'Speed up the test suite', 'Run the slow half side by side.', 'dart'],
-  ['doing', 'open', 'Plugin interface, first version', 'Small, documented and easy to change later.'],
+  ['done', 'docs', 'Search that forgives typing mistakes', 'Close matches come up too.', 300],
+  ['review', 'cli', 'TypeScript SDK: stream the output', 'Shows each line as it arrives.', 37],
+  ['paused', 'cli', 'Shell completion', 'Works for zsh. Bash and fish come later.', 1450, 'dart'],
+  ['todo', 'cli', 'Python SDK: retry when the network drops', 'Three tries, waiting longer each time.'],
+  ['done', 'cli', 'One command to install it', 'The same on every system.', 175],
+  ['failed', 'open', 'Build for Windows on ARM', 'The build machine ran out of space.', 130],
+  ['review', 'open', 'Plugin interface, first version', 'Small, documented and easy to change later.', 55, 'fork'],
   ['todo', 'open', 'Label good first issues', 'Ten of them, each with a pointer to the right file.'],
-  ['done', 'open', 'Build for ARM as well', 'Tested on two machines.'],
-  ['done', 'open', 'Checks on every pull request', 'Format, build and tests.', 'kite'],
+  ['todo', 'wiki', 'Draw the whole system on one page', 'Boxes, arrows and who to ask about each.'],
+  ['paused', 'wiki', 'Merge the two on-call guides', 'They disagree about who to wake first.', 1300, 'fork'],
+  ['done', 'wiki', 'Write down how a release works', 'Nine steps, with the person for each.', 205, 'hauler'],
 ];
 const growth: Row[] = [
-  ['doing', 'website', 'Write the launch post', 'What it does, who it is for, one good picture.', 'hauler'],
-  ['you', 'website', 'Approve the new headline', 'Two versions did equally well.', 'fork'],
-  ['todo', 'website', 'Plan next month’s posts', 'One a week, each answering a real question.'],
-  ['done', 'website', 'Weekly traffic report', 'Where readers come from and where they leave.', 'kite'],
-  ['doing', 'cloud', 'Review the monthly bill', 'Find the three largest costs.', 'kite'],
-  ['done', 'cloud', 'Publish a status page', 'So nobody has to ask whether it is down.', 'hauler'],
+  ['doing', 'website', 'Write the launch post', 'What it does, who it is for, one good picture.', 52, 'hauler'],
+  ['you', 'website', 'Approve the new headline', 'Two versions did equally well.', 38, 'kite'],
+  ['done', 'website', 'Weekly traffic report', 'Where readers come from and where they leave.', 270, 'kite'],
+  ['review', 'mobile', 'Answer this week’s store reviews', 'Eleven replies are drafted.', 29],
+  ['done', 'api', 'Tell customers the v1 routes are going', 'Sent to the nine who still used them.', 280, 'hauler'],
+  ['review', 'cloud', 'Check the monthly bill', 'One server nobody knows about.', 60, 'dart'],
   ['todo', 'docs', 'Ask five new users where they got stuck', 'Watch them, do not help them.'],
-  ['done', 'docs', 'Collect the ten most asked questions', 'Answer them on one page.', 'dart'],
-  ['doing', 'cli', 'Record a two minute demo', 'One take, no slides.', 'hauler'],
-  ['doing', 'open', 'Answer new issues within a day', 'Even when the answer is not yet.', 'kite'],
-  ['todo', 'open', 'Thank this month’s contributors', 'By name, in the release notes.'],
-  ['done', 'open', 'Write the contributor guide', 'How to build it, test it and send a change.', 'hauler'],
+  ['done', 'docs', 'Collect the ten most asked questions', 'Answered on one page.', 330, 'dart'],
+  ['todo', 'cli', 'Record a two minute demo', 'One take, no slides.'],
+  ['done', 'open', 'Thank this month’s contributors', 'By name, in the release notes.', 160],
+  ['review', 'wiki', 'Notes from Monday’s planning', 'Decisions first, then who does what.', 22, 'dart'],
+  ['done', 'wiki', 'Welcome page for new people', 'What to read, install and ask in the first week.', 125],
 ];
-const list = (board: BoardId, rows: Row[]): Task[] => rows.map(([status, planet, title, note, ship = 'arrow'], i) => ({ id: `${board}-${i + 1}`, board, planet, title, note, status, ship }));
+const list = (board: BoardId, rows: Row[]): Task[] => rows.map(([status, planet, title, note, mins = 0, ship = 'arrow'], i) => ({ id: `${board}-${i + 1}`, board, planet, title, note, status, ship, since: Date.now() - mins * 60000 }));
 export const TASKS: Task[] = [...list('coding', coding), ...list('growth', growth)];
+/** The planets with work going on now. The example day moves mostly there. */
+export const ACTIVE: PlanetId[] = ['api', 'website', 'mobile'];

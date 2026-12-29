@@ -129,6 +129,28 @@ export const RECIPES: Record<PlanetId, Recipe> = {
     float n1=fbm(p*3.0+1.0,7,.58), n2=fbm(p*26.0,5,.55); vec3 c=mix(vec3(.62,.70,.76),vec3(.82,.84,.84),sat(n1+.55)); c=mix(c,vec3(.36,.52,.62),smoothstep(.0,.55,fbm(p*5.0+70.0,6,.55))*.55);
     c=mix(c,vec3(.42,.285,.205),sat(m.y*.55+m.z*.16)); c=mix(c,vec3(.50,.42,.37),m.w*.42*sat(n2+.6)); c*=.90+.16*n2; emis=0.0; albedo=c; gloss=.10;` },
 
+  // The API: a plain, hard world of slate and old craters.
+  api: { seed: 71, bump: 1.7, relief: /* glsl */ `
+    float e=0.0; float h=fbm(p*1.4,7,.52)*.30; float mare=smoothstep(.04,.30,fbm(p*1.2+40.0,5,.5)); h-=mare*.07; float k=1.0-mare*.75;
+    h+=craters(p,1.8,.45,e)*.62*k; h+=craters(p,4.3,.50,e)*.55*k; h+=craters(p,10.0,.55,e)*.5*mix(k,1.,.3); h+=craters(p,24.0,.55,e)*.42; h+=craters(p,57.0,.55,e)*.34; h+=fbm(p*60.0,4,.5)*.006; return vec4(h,mare,sat(e),0.0);`,
+    paint: /* glsl */ `
+    float n1=fbm(p*5.0,7,.56), n2=fbm(p*40.0,4,.5); vec3 c=mix(vec3(.115,.132,.158),vec3(.175,.200,.232),sat(n1+.5)); c=mix(c,vec3(.058,.056,.058),m.y*.85); c=mix(c,vec3(.38,.37,.355),sat(m.z)*.75); c*=.9+.2*n2; emis=0.0; albedo=c; gloss=0.0;` },
+
+  // The app: small, dense and made of iron.
+  mobile: { seed: 83, bump: 1.4, relief: /* glsl */ `
+    float e=0.0; vec3 w=p+warp3(p,2.0,5)*.2; float h=ridged(w*1.8,8,.5)*.20; h+=craters(p,2.6,.5,e)*.60; h+=craters(p,7.0,.5,e)*.5; h+=craters(p,19.0,.5,e)*.4; h+=craters(p,49.0,.5,e)*.3; float sheet=smoothstep(.02,.22,fbm(w*2.4+15.0,6,.5)); return vec4(h,sheet,sat(e),0.0);`,
+    paint: /* glsl */ `
+    float n1=fbm(p*4.0,7,.56), n2=fbm(p*45.0,4,.5); vec3 metal=mix(vec3(.30,.275,.25),vec3(.44,.41,.375),sat(n1+.5)); vec3 dust=mix(vec3(.115,.078,.056),vec3(.19,.115,.072),sat(n1+.5)); c0=mix(dust,metal,m.y); c0=mix(c0,vec3(.40,.37,.33),sat(m.z)*.5); c0*=.88+.24*n2; emis=0.0; albedo=c0; gloss=m.y*.42;` },
+
+  // The wiki: one ocean, many small islands, weather over it.
+  wiki: { seed: 97, bump: .5, relief: /* glsl */ `
+    vec3 w=p+warp3(p,1.3,5)*.35; float d=fbm(w*1.6,8,.5); float shelf=smoothstep(.30,.52,d+fbm(p*9.0,5,.5)*.12); float isl=smoothstep(.53,.60,d+fbm(p*14.0,6,.55)*.14); return vec4(isl*.12+d*.02,shelf,isl,0.0);`,
+    paint: /* glsl */ `
+    float n1=fbm(p*3.0+5.0,7,.56), n2=fbm(p*30.0,5,.55); vec3 deep=mix(vec3(.0035,.0145,.030),vec3(.0055,.026,.044),sat(n1+.5)); vec3 c=mix(deep,vec3(.020,.105,.112),m.y*.75); vec3 land=mix(vec3(.10,.095,.075),vec3(.055,.070,.040),sat(n2+.5)); float ice=smoothstep(.80,.85,abs(p.y)+n1*.10+n2*.03); c=mix(c,land,m.z); float cr=smoothstep(.02,.0,abs(cell(p*24.0+warp3(p,9.,3)).y-cell(p*24.0+warp3(p,9.,3)).x)); c=mix(c,vec3(.70,.76,.80)*(1.0-cr*.35),ice); emis=0.0; albedo=c; gloss=(1.0-m.z)*(1.0-ice);`,
+    clouds: /* glsl */ `
+    vec3 q=p; float eye=1.0; for(int k=0;k<11;k++){ vec3 r=hash33(vec3(k,4.,17.)); float la=(r.x>.5?1.:-1.)*mix(.18,.85,r.z); float lo=r.y*6.2832; if(k==0){la=.34;lo=1.15;} if(k==1){la=-.42;lo=2.5;} vec3 c=vec3(cos(la)*cos(lo),sin(la),cos(la)*sin(lo)); float R=k<2?.44:mix(.14,.30,fract(r.x*5.0)); float d=length(q-c)/R; q=rotAxis(c,(la>0.?-1.:1.)*(k<2?6.4:3.8)*exp(-d*2.3))*q; if(k<2) eye*=smoothstep(.018,.045,length(p-c)); }
+    vec3 w=q+warp3(q,3.0,6)*.20; float bias=.05; float st=0.0; for(int k=0;k<2;k++){ float la=k==0?.34:-.42, lo=k==0?1.15:2.5; vec3 c=vec3(cos(la)*cos(lo),sin(la),cos(la)*sin(lo)); st+=exp(-pow(length(p-c)/.21,2.0)); }
+    float a=fbm(w*vec3(2.0,3.4,2.0),10,.58)+bias+st*.34; float cu=fbm(q*50.0,4,.6); float c=smoothstep(.08,.50,a+cu*.09)*eye; float puff=smoothstep(-.1,.4,a)*smoothstep(-.1,.6,cu)*.35*eye; float ci=smoothstep(.0,.7,fbm(q*vec3(4.,12.,4.),7,.62)+st*.3)*.32; return vec2(max(c,puff),ci);` },
 };
 
 const FACE = /* glsl */ `

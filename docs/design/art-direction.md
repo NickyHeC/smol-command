@@ -13,16 +13,19 @@ The chart is the plan, space is the place. They are one system seen two ways, an
 | **Material** | White and silver painted metal: straight panel lines, hairline seams, one even coat, soft shine. Detail sits where a crew would need it. | Clean, not a patchwork of plates. |
 | **Shape** | Ships are triangles. Five kinds share one family: Arrow, Dart, Kite, Fork, Hauler. The command centre is a long spearhead through two rings, level, and travels head first. Finished ships lie in an even circle round it, noses out; nothing docks on the hull. | You can tell the kind from the outline alone. |
 | **Scale** | In space, distances and sizes are chosen so a ship reads against a world. On the chart, worlds are small and far apart and the centre is large. Beside a planet, its ships fly in front of it as one large wedge, those under way in the lead. | It is an illustration, not a survey. |
-| **Colour** | The map is soft white line on black, off-black at the middle; the panels are off-black, a tenth see-through, with off-white words and buttons. Blue is running, green is finished, warm yellow needs you. Every state also has its own shape and its own word. | Colour is a signal, so it is not spent on mood. |
+| **Colour** | The map is soft white line on black, off-black at the middle; the panels are off-black, a tenth see-through, with off-white words and buttons. Blue is under way, green is finished, warm yellow needs you, white is in review, red has failed its checks, grey is paused. Every state also has its own shape and its own word. | Colour is a signal, so it is not spent on mood. |
 | **Type** | Chakra Petch for everything read, B612 Mono for code, times and keys. Never below 12 px. | Cut corners like ship lettering, and still clear at small sizes. |
 | **Displays** | Cut corners, thin rules that start and end bright, big numbers over small labels, banded rows. | Film ship screens, kept calm: text never shrinks, glows or moves. |
-| **Motion** | A ship moves only because its state changed. | Movement is news. |
+| **Motion** | A ship moves only because its state changed. Names, and the fleet beside a planet, wait until the view has come to rest, then appear in place and stay there. | Movement is news. |
 | **Sound** | Made in the browser, off until switched on. Low hull tones. The music (**N**) is ours too: eight slow chords in D, two minutes round, with bells and a far voice drawn afresh each time. The ship's sounds are notes of the same key. | It should be possible to leave it running. |
 
 ## What each world is
 
 | Planet | What it looks like | Why |
 |---|---|---|
+| API | A grey-blue cratered world | A plain, hard world that carries the rest |
+| Mobile App | A small world of iron and rust | Small, dense and always close by |
+| Wiki | One ocean with many small islands | Each island written by someone else |
 | Cloud Infra | A banded giant with storms | Load, weather and a sky that never stops |
 | Website | A living, weathered world with lights at night | The front door, and the lights are the part everyone sees |
 | Docs | Pale ice, crossed by old lines | Ice keeps a record you can still read |

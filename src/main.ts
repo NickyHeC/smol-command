@@ -10,6 +10,7 @@ import { bakePlanet, type PlanetMaps } from './gfx/planet-bake.ts';
 import { Ships, type ShipVisual } from './gfx/ship.ts';
 import { Sky } from './gfx/sky.ts';
 import { berth, CROWN, HEAD_RING, RING, STAND, Station } from './gfx/station.ts';
+import { EVERY, step } from './day.ts';
 import { BOARDS, CENTRE, TASKS } from './tasks.ts';
 import type { BoardId, Ship } from './types.ts';
 import { h } from './ui/dom.ts';
@@ -36,16 +37,33 @@ const worlds = new Map<string, Planet>(WORLDS.map(w => { const p = new Planet(w.
 const chart = new Chart(sun, station, sky.target.texture);
 
 // ------------------------------------------------------------------ ships: every task that has started
-const fleet: Ship[] = TASKS.filter(t => t.status !== 'todo').map(t => ({ id: t.id, name: t.title, planet: t.planet, state: STATE_OF[t.status as 'doing'], kind: t.ship }));
-const home = fleet.filter(s => s.state === 'docked').map(s => s.id), facing = (dir: THREE.Vector3, up = V(0, 1, 0)) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, V(), up));
-const crafts = new Map<string, ShipVisual>(fleet.map((s, i) => [s.id, { cls: s.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 1, engine: s.state === 'working' ? .7 : 0, solid: 1, seed: i, beacon: [0, 0, 0] as [number, number, number], visible: true }]));
-for (const s of fleet) if (s.state === 'docked') { const b = berth(home.indexOf(s.id)), c = crafts.get(s.id)!; c.pos.copy(b.pos); c.quat.copy(facing(b.dir)); }
+const fleet: Ship[] = [], home: string[] = [], crafts = new Map<string, ShipVisual>(), post = new Map<string, number>();
+const facing = (dir: THREE.Vector3, up = V(0, 1, 0)) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, V(), up));
+/** Reads the tasks: which ships there are, how each one stands, and who has which place in the circle. A ship keeps its place for as long as it stays. */
+function muster() {
+  fleet.splice(0, fleet.length, ...TASKS.flatMap(t => t.status === 'todo' ? [] : [{ id: t.id, name: t.title, planet: t.planet, state: STATE_OF[t.status], kind: t.ship }]));
+  const is = (id: string, docked: boolean) => fleet.some(s => s.id === id && (s.state === 'docked') === docked);
+  home.forEach((id, i) => { if (!is(id, true)) home[i] = ''; }); for (const s of fleet) if (s.state === 'docked' && !home.includes(s.id)) { const free = home.indexOf(''); if (free < 0) home.push(s.id); else home[free] = s.id; }
+  for (const id of [...crafts.keys()]) if (!fleet.some(s => s.id === id)) crafts.delete(id); for (const id of [...post.keys()]) if (!is(id, false)) post.delete(id);
+  for (const s of fleet) {
+    let c = crafts.get(s.id); if (!c) crafts.set(s.id, c = { cls: s.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 1, engine: 0, solid: 1, seed: TASKS.findIndex(t => t.id === s.id), beacon: [0, 0, 0], visible: true });
+    c.engine = s.state === 'working' ? .7 : 0; c.lights = s.state === 'paused' ? 0 : 1;
+    if (s.state === 'docked') { const b = berth(home.indexOf(s.id)); if (c.pos.distanceTo(b.pos) > .01) { if (now) c.solid = 0; c.pos.copy(b.pos); c.quat.copy(facing(b.dir)); } }
+    else if (!post.has(s.id)) { const used = fleet.filter(o => o.planet === s.planet && post.has(o.id)).map(o => post.get(o.id)); let n = 0; while (used.includes(n)) n++; post.set(s.id, n); }
+  }
+}
 /** Ships at a world hold a place over its day side, a little apart from each other. */
 function placeAtWorlds() {
-  for (const [id, p] of worlds) fleet.filter(s => s.planet === id && s.state !== 'docked').forEach((s, i) => {
-    const r = p.spec.radius, out = sun.clone().add(p.group.position.clone().normalize().multiplyScalar(-.7)).normalize(), across = V().crossVectors(V(0, 1, 0), out).normalize();
-    const dir = out.addScaledVector(across, (i - 1.5) * .16).normalize(), c = crafts.get(s.id)!; c.pos.copy(p.group.position).addScaledVector(dir, r + Math.max(3, r * .07)); c.quat.copy(facing(V().crossVectors(V(0, 1, 0), dir).normalize(), dir));
-  });
+  for (const s of fleet) if (s.state !== 'docked') {
+    const p = worlds.get(s.planet)!, r = p.spec.radius, out = sun.clone().add(p.group.position.clone().normalize().multiplyScalar(-.7)).normalize(), across = V().crossVectors(V(0, 1, 0), out).normalize();
+    const dir = out.addScaledVector(across, (post.get(s.id)! - 1.5) * .16).normalize(), c = crafts.get(s.id)!; c.pos.copy(p.group.position).addScaledVector(dir, r + Math.max(3, r * .07)); c.quat.copy(facing(V().crossVectors(V(0, 1, 0), dir).normalize(), dir));
+  }
+}
+/** The example day moves on by one thing. */
+let next = EVERY;
+function dayGoesOn() {
+  next = now + EVERY; if (dive || rise || rig.moving || !step(split(view)[0] === 'ship' ? split(view)[1] : null)) return;
+  muster(); placeAtWorlds(); chart.sync(fleet, now); labels.clear(); placer.again(); refresh();
 }
 chart.placeOf = id => home.indexOf(id);
 
@@ -70,11 +88,11 @@ function planetShot(id: string): Shot {
   sides.set(id, best); return () => pose(p.clone().addScaledVector(best, r * FAR * wide()), p.clone(), 34);
 }
 /** Beside a planet, its ships fly in front of it as one fleet, large enough to point at. Those under way lead. */
-const RANK: Ship['state'][] = ['working', 'waiting', 'docked'];
+const RANK: Ship['state'][] = ['working', 'review', 'waiting', 'docked', 'paused', 'failed'];
 function setStage() {
   const [k, id] = split(view), w = worlds.get(id), side = sides.get(id); if (where !== 'space' || k !== 'planet' || !w || !side) return stage.clear();
   const l = fleet.filter(s => s.planet === id).sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state));
-  stage.set({ p: w.group.position, r: w.spec.radius, ring: w.spec.ring?.outer }, side, FAR * wide(), FAR * wide() * Math.tan(17 * Math.PI / 180) * (innerWidth - (panel && innerWidth > 820 ? panel.offsetWidth + 24 : 0)) / innerHeight, l.map(s => ({ id: s.id, craft: crafts.get(s.id)!, running: s.state === 'working' })));
+  stage.set({ p: w.group.position, r: w.spec.radius, ring: w.spec.ring?.outer }, side, FAR * wide(), FAR * wide() * Math.tan(17 * Math.PI / 180) * (innerWidth - (panel && innerWidth > 820 ? panel.offsetWidth + 24 : 0)) / innerHeight, l.map(s => ({ id: s.id, craft: crafts.get(s.id)!, running: s.state === 'working', adrift: s.state === 'failed' })));
 }
 /** Beside a ship and a little ahead of it, on its sunlit side, with its world or the centre beyond. */
 function shipShot(id: string): Shot {
@@ -119,10 +137,15 @@ function bakeSome(ms: number) {
 
 // ------------------------------------------------------------------ words on the screen
 const labels = new Labels(); document.body.insertBefore(labels.el, ui); let panel: HTMLElement | null = null, keyEl: HTMLElement | null = null;
-const top = h('div', { cls: 'top' }, h('button', { 'aria-label': 'smol command, back to the map', onclick: () => go('chart') }, h('b', null, 'smol command')), h('span', { cls: 'mode demo' }, 'Template tasks')), clock = h('div', { cls: 'clock' }), foot = h('div', { cls: 'foot' }), tip = h('div', { cls: 'tip', hidden: true });
+const top = h('div', { cls: 'top' }, h('button', { 'aria-label': 'smol command, back to the map', onclick: () => go('chart') }, h('b', null, 'smol command')), h('span', { cls: 'mode demo' }, 'Example day')), clock = h('div', { cls: 'clock' }), foot = h('div', { cls: 'foot' }), tip = h('div', { cls: 'tip', hidden: true });
 ui.replaceChildren(top, clock, foot, tip);
 const turn = () => { pinned = HOURS[(HOURS.findIndex(x => x[1] === pinned) + 1) % HOURS.length][1]; hud(); }, shutKey = () => { keyEl?.remove(); keyEl = null; }, showKey = () => { if (keyEl) return shutKey(); keyEl = panels.key(shutKey); ui.append(keyEl); };
-function show() { panel?.remove(); const [k, id] = split(view); panel = k === 'chart' ? null : k === 'planet' ? panels.planet(id, go) : k === 'ship' ? panels.ship(id, go) : k === 'board' ? panels.board(id as BoardId, go) : panels.centre(go); if (panel) { ui.append(panel); panel.querySelector<HTMLElement>('h2[tabindex], main')?.focus({ preventScroll: true }); } }
+/** New facts in the panel that is open, without losing your place in it. */
+function refresh() {
+  if (!panel) return; const body = (e: HTMLElement) => e.querySelector<HTMLElement>('.pbody, main')!, at = body(panel).scrollTop, on = [...panel.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+  show(false); panel.style.animation = 'none'; body(panel).scrollTop = at; if (on >= 0) panel.querySelectorAll('button')[on]?.focus({ preventScroll: true });
+}
+function show(focus = true) { panel?.remove(); const [k, id] = split(view); panel = k === 'chart' ? null : k === 'planet' ? panels.planet(id, go) : k === 'ship' ? panels.ship(id, go) : k === 'board' ? panels.board(id as BoardId, go) : panels.centre(go); if (panel) { ui.append(panel); if (focus) panel.querySelector<HTMLElement>('h2[tabindex], main')?.focus({ preventScroll: true }); } }
 const KEYS: Record<string, [string, () => void]> = { m: ['Map', () => go('chart')], h: [CENTRE, () => go('centre')], b: ['Boards', () => go('board:coding')], t: ['Light', turn], s: ['Sound', () => { sound.toggle(); hud(); }], n: ['Music', () => { music.toggle(); hud(); }], '?': ['Key', showKey] };
 function hud() {
   const at = (document.activeElement as HTMLElement | null)?.dataset.k; foot.replaceChildren(...Object.entries(KEYS).filter(([k]) => !(k === 'm' && view === 'chart' && !rig.panned) && !(k === 'h' && view === 'centre')).map(([k, [t, f]]) => h('button', { 'data-k': k, onclick: f, ...(k === 's' || k === 'n' ? { 'aria-pressed': String(k === 's' ? sound.on : music.on) } : {}) }, h('kbd', null, k.toUpperCase()), ' ', t)));
@@ -136,12 +159,12 @@ function drawLabels() {
   const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown);
   // Words keep clear of every drawing and of each other.
   const now1 = where + view + W + H; if (now1 !== wordsIn) { wordsIn = now1; placer.clear(); }
-  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: stage.dots(at, cam, k) } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: home.map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
+  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: stage.dots(at, cam, k) } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: home.filter(Boolean).map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
   const tag = (id: string, a: { x: number; y: number }, x: number, y: number, ...r: [() => HTMLElement[], () => void]) => { const [w, h] = labels.size(id), p = placer.put(id, a, w, h, around(x, y)); labels.put(id, p[0], p[1], 1, ...r); };
   if (where === 'chart') {
     const a = Math.max(0, (paper - .5) * 2), mid = at(V());
-    for (const w of chart.worlds.values()) { const l = TASKS.filter(t => t.planet === w.id), out = l.filter(t => t.status === 'doing').length, you = l.filter(t => t.status === 'you').length, s = at(w.pos), r = w.r / w.pos.distanceTo(cam.position) * k, R = r * Math.max(w.planet.spec.ring?.outer ?? 1, ((chart.edge.get(w.id) ?? w.r) + 2.5) / w.r), [lw, lh] = labels.size('w:' + w.id), p = placer.put('w:' + w.id, s, lw, lh, beside(s, R, r, lw, lh, mid));
-      labels.put('w:' + w.id, p[0], p[1], a, () => [h('b', null, panels.nameOf(w.id)), h('span', null, `${l.filter(t => t.status !== 'done').length} open`), out > 0 && h('span', { cls: 'out' }, `${out} under way`), you > 0 && h('span', { cls: 'need' }, `${you} needs you`)] as never, () => go('planet:' + w.id), on => { if (!dive) chart.hover = on ? { kind: 'planet', id: w.id } : null; }); }
+    for (const w of chart.worlds.values()) { const l = TASKS.filter(t => t.planet === w.id), out = l.filter(t => t.status === 'doing').length, you = l.filter(t => t.status === 'you').length, bad = l.filter(t => t.status === 'failed').length, s = at(w.pos), r = w.r / w.pos.distanceTo(cam.position) * k, R = r * Math.max(w.planet.spec.ring?.outer ?? 1, ((chart.edge.get(w.id) ?? w.r) + 2.5) / w.r), [lw, lh] = labels.size('w:' + w.id), p = placer.put('w:' + w.id, s, lw, lh, beside(s, R, r, lw, lh, mid));
+      labels.put('w:' + w.id, p[0], p[1], a, () => [h('b', null, panels.nameOf(w.id)), h('span', null, `${l.filter(t => t.status !== 'done').length} open`), out > 0 && h('span', { cls: 'out' }, `${out} under way`), you > 0 && h('span', { cls: 'need' }, `${you} needs you`), bad > 0 && h('span', { cls: 'bad' }, `${bad} failed`)] as never, () => go('planet:' + w.id), on => { if (!dive) chart.hover = on ? { kind: 'planet', id: w.id } : null; }); }
     const s = mid, [sw, sh] = labels.size('st'), y0 = s.y + 120 * H / 900 / wide(), p = placer.put('st', s, sw, sh, Array.from({ length: 26 }, (_, i) => [0, -70, 70].map((x): [number, number] => [s.x - sw / 2 + x, y0 + i * 7])).flat());
     labels.put('st', p[0], p[1], a, () => [h('b', null, CENTRE), h('span', null, 'command centre')], () => go('centre'), on => { if (!dive) chart.hover = on ? { kind: 'station', id: 'station' } : null; });
     for (let i = 0; i < 24; i += 3) { const an = i / 12 * Math.PI - Math.PI, p = at(V(Math.sin(an) * (DIAL + 14), 0, Math.cos(an) * (DIAL + 14))); if (p.z < 1) labels.put('h' + i, p.x - 9, p.y - 9, a * .9, () => [String(i).padStart(2, '0')], undefined, undefined, 'hr'); } const m = at(chart.sunMark); labels.put('sun', m.x + 12, m.y - 9, a, () => ['sun'], undefined, undefined, 'sun');
@@ -189,6 +212,7 @@ function pace(dt: number) { if (q.has('scale') || queue.some(j => j.size === 512
 function frame(ms: number) {
   requestAnimationFrame(frame); const dt = Math.min(.1, Math.max(0, ms - last) / 1000); if (ms > last) pace((ms - last) / 1000); last = ms; now = (ms - t0) / 1000; rig.reduced = chart.reduced = reduced.matches;
   chart.hours = (chart.hours + ((((pinned ?? hoursNow()) - chart.hours + 36) % 24) - 12) * (reduced.matches ? 1 : 1 - Math.exp(-dt * 1.6)) + 24) % 24; sunAt(chart.hours, sun); light.uniforms.uSun.value.copy(sun); chart.light.uniforms.uSun.value.copy(sun); sky.sun.position.copy(sun).multiplyScalar(40); sky.sun.lookAt(0, 0, 0);
+  if (now > next && !document.hidden) dayGoesOn();
   bakeSome(where === 'chart' && !rig.moving ? 9 : 4);
   if (dive && now >= dive.until && where === 'chart') { const to = dive.to, p = across(focus, rig.cur, false); dive = null; place('space'); appear = reduced.matches ? 1 : 0; placeAtWorlds(); rig.cut(() => p, now, 1 / anchor(focus).k); rig.go(shotOf(to), now, ['ship', 'board'].includes(split(to)[0]) ? undefined : .01); chart.hover = null; labels.clear(); }
   if (rise && now >= rise && where === 'space') { rise = 0; const p = across(focus, rig.cur, true); place('chart'); paper = 0; rig.cut(() => p, now, anchor(focus).k); rig.go(chartShot, now, 2.7); focus = 'centre'; labels.clear(); }
@@ -201,12 +225,12 @@ function frame(ms: number) {
     for (const [id, p] of worlds) { p.uniforms.uReveal.value = id === focus ? 1 : appear * appear * (3 - 2 * appear); p.update(now); p.small(p.spec.radius / p.group.position.distanceTo(eye) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360) * e.px < 260); }
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
     // Ships in the circle are drawn larger from afar, so they can be read from the overview.
-    for (const [id, c] of crafts) { const x = home.includes(id) && view !== 'ship:' + id ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
+    for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = home.includes(id) && view !== 'ship:' + id ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
     setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); const c = split(view)[0] === 'ship' ? crafts.get(split(view)[1]) : null; if (c && c.pos.length() > 90) { light.center.copy(c.pos); light.radius = 14; } else if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
     (station.dust.material as THREE.ShaderMaterial).uniforms.px.value = e.px; casters.updateMatrixWorld(); light.render(e.renderer, casters);
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();
 }
 await sky.load().catch(() => console.warn('The sky maps could not be read, so the sky is black.'));
-size(); place('chart'); chart.hours = pinned ?? hoursNow(); placeAtWorlds(); chart.sync(fleet, now); hud(); boot.remove(); requestAnimationFrame(frame);
+size(); place('chart'); chart.hours = pinned ?? hoursNow(); muster(); placeAtWorlds(); chart.sync(fleet, now); hud(); boot.remove(); requestAnimationFrame(frame);
 const first = decodeURIComponent(location.hash.slice(1)); if (first && known(first)) go(first);
