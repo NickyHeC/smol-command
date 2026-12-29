@@ -73,7 +73,6 @@ export class Kit {
     } return this;
   }
   cyl(r: number, len: number, seg = 24, mat: Mat = 0, bevel = r * .08, tone = 0) { const h = len / 2; return this.lathe([[-h, 0], [-h, r - bevel], [-h + bevel, r], [h - bevel, r], [h, r - bevel], [h, 0]], seg, mat, { tone }); }
-  tank(r: number, len: number, seg = 24, mat: Mat = 0, tone = 0) { const p: [number, number][] = []; const h = len / 2 - r * .6; for (let i = 0; i <= 6; i++) { const a = Math.PI / 2 * i / 6; p.push([-h - Math.cos(a) * r * .6, Math.sin(a) * r]); } for (let i = 0; i <= 6; i++) { const a = Math.PI / 2 * i / 6; p.push([h + Math.sin(a) * r * .6, Math.cos(a) * r]); } return this.lathe(p, seg, mat, { tone }); }
   strut(a: V3, b: V3, r: number, seg = 6, mat: Mat = 1, tone = 0) { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); this.stack.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...a), q, new THREE.Vector3(1, 1, 1))); this.nm.getNormalMatrix(this.m); this.lathe([[0, r], [L, r]], seg, mat, { tone }); return this.pop(); }
   /** Square truss along z, centred, with cross bracing. */
   truss(len: number, w: number, h: number, bay: number, r: number, mat: Mat = 1, tone = 0) {
@@ -90,7 +89,6 @@ export class Kit {
       this.at([x + W / 2, y + H / 2, z / 2], [0, 0, 0], () => { if (k < .16 && Math.min(ww, hh) > .05) { const rr = Math.min(ww, hh) * .42; this.lathe([[-z / 2, rr], [z * .5, rr], [z * .5, rr * .8], [z * .3, rr * .75], [z * .3, 0]], 12, m); } else if (k < .30 && Math.max(ww, hh) > .16) { const lx = ww > hh; const n = 3; for (let i = 0; i < n; i++) { const o = ((i + .5) / n - .5) * (lx ? hh : ww); this.at(lx ? [0, o, 0] : [o, 0, 0], lx ? [0, Math.PI / 2, 0] : [Math.PI / 2, 0, 0], () => this.lathe([[-(lx ? ww : hh) / 2, z * .22], [(lx ? ww : hh) / 2, z * .22]], 6, 6)); } } else this.box(ww, hh, z, m, Math.min(ww, hh, z) * .12, { tone: (R() - .5) * .16 }); });
     }; cut(-w / 2, -h / 2, w, h, Math.ceil(Math.log2(Math.max(2, w * h * 26)))); return this;
   }
-  dish(r: number, depth: number, mat: Mat = 0) { const p: [number, number][] = []; for (let i = 0; i <= 8; i++) { const t = i / 8; p.push([depth * (1 - t * t) * -1 + depth, r * t]); } this.lathe(p.map(([z, a]) => [z, a] as [number, number]).reverse(), 32, mat); this.lathe(p.map(([z, a]) => [z - .02 * r, a * 1.01] as [number, number]), 32, 1); this.strut([0, 0, 0], [0, 0, depth * 2.2], r * .02); return this.at([0, 0, depth * 2.2], [0, 0, 0], () => this.cyl(r * .07, r * .14, 8, 1)); }
   build() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('aux', new THREE.Float32BufferAttribute(this.a, 4)); g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1)); g.computeBoundingSphere(); return g;
   }

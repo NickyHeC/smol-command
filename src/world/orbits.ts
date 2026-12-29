@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { clear, outline, type P2, type Shape } from '../ui/place.ts';
 
-/** A world as the map draws it. `belt` is how far its own rings reach, if it has any, and `turn` how they lie. */
-export interface Body { id: string; pos: THREE.Vector3; r: number; belt: number; turn: THREE.Quaternion }
+/** A world as the map draws it. `belt` is how far its own rings reach, if it has any, `collar` from where to where the marks round it do, and `turn` how both lie. */
+export interface Body { id: string; pos: THREE.Vector3; r: number; belt: number; collar: [number, number]; turn: THREE.Quaternion }
 /** A ship that needs a place: at which world, whether it flies, and how much room it takes. */
 export interface Guest { id: string; w: string; moving: boolean; a: number; /** Who gets the inner rings: the lowest. */ first: number }
 export interface Seat { w: string; moving: boolean; row: number; ang: number; rad: number; a: number; first: number }
@@ -10,24 +10,34 @@ export interface Seat { w: string; moving: boolean; row: number; ang: number; ra
 const TAU = Math.PI * 2, W = 1440, H = 860, FINE = 360, ROWS = 9, FLAT = 1.9, SHIP = 10, GAP = 6;
 type Grid = { n: number; turn: number; open: number[] };
 /** Ships stand round their world on close, even rings. Ships at work fly on the innermost one; the others keep still on the rings outside it, or start at the innermost when nobody is at work.
- *  Places are measured on the map as it opens: no ship that stands covers a world, the centre or another ship. Those that fly pass in front of their world and behind it. */
+ *  Places are measured on the map as it opens: no ship that stands covers a world, the centre or another ship, or lies under its world's rings or on the marks round it. Those that fly pass in front of their world and behind it. */
 export class Orbits {
-  seats = new Map<string, Seat>(); private cam: THREE.PerspectiveCamera; private hull: Shape[]; private key = ''; private bodies = new Map<string, Body>(); private discs: Shape[] = []; private masks = new Map<string, boolean[]>(); private grids = new Map<string, Grid>(); private was = new Map<string, string>();
+  seats = new Map<string, Seat>(); private cam: THREE.PerspectiveCamera; private hull: Shape[]; private key = ''; private bodies = new Map<string, Body>(); private discs: Shape[] = []; private balls: Shape[] = []; private masks = new Map<string, boolean[]>(); private grids = new Map<string, Grid>(); private was = new Map<string, string>();
   constructor(cam: THREE.PerspectiveCamera, hull: Shape[]) { this.cam = cam; this.hull = hull; }
   private px(p: THREE.Vector3): P2 { const q = p.clone().project(this.cam); return [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H]; }
   private at(b: Body, ang: number, rad: number) { return this.px(new THREE.Vector3(Math.cos(ang) * rad, 0, Math.sin(ang) * rad).add(b.pos)); }
   /** Distance as if seen from straight above, which is how flat a drawn ship lies. */
   private far(p: P2, q: P2) { return Math.hypot(p[0] - q[0], (p[1] - q[1]) * FLAT); }
-  private disc(b: Body) { const X = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 1), pts: P2[] = []; for (let i = 0; i < 48; i++) { const c = Math.cos(i / 48 * TAU), s = Math.sin(i / 48 * TAU); pts.push(this.px(b.pos.clone().addScaledVector(X, c * b.r).addScaledVector(Y, s * b.r))); if (b.belt > b.r) pts.push(this.px(new THREE.Vector3(c, 0, s).multiplyScalar(b.belt).applyQuaternion(b.turn).add(b.pos))); } return outline(pts); }
+  private disc(b: Body, belt: boolean) { const X = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 1), pts: P2[] = []; for (let i = 0; i < 48; i++) { const c = Math.cos(i / 48 * TAU), s = Math.sin(i / 48 * TAU); pts.push(this.px(b.pos.clone().addScaledVector(X, c * b.r).addScaledVector(Y, s * b.r))); if (belt && b.belt > b.r) pts.push(this.px(new THREE.Vector3(c, 0, s).multiplyScalar(b.belt).applyQuaternion(b.turn).add(b.pos))); } return outline(pts); }
   /** Pixels to one step on the map at a world. */
   private scale(b: Body) { return H / 2 / Math.tan(this.cam.fov * Math.PI / 360) / b.pos.distanceTo(this.cam.position); }
   /** The rings: the first just outside the collar of ticks, each next one a ship's width farther out. */
-  private rad(b: Body, ring: number) { return Math.max(b.r * 1.3, b.belt, b.r + 6) + (SHIP * .8 + ring * (SHIP * 2 + 1)) / this.scale(b); }
+  private rad(b: Body, ring: number) { return Math.max(b.r * 1.3, b.r + 6) + (SHIP * .8 + ring * (SHIP * 2 + 1)) / this.scale(b); }
+  /** Whether a ship here lies wholly in front of its world's own rings, or clear of them. */
+  private above(b: Body, ang: number, rad: number) {
+    const reach = Math.max(b.belt, b.collar[1]), n = new THREE.Vector3(0, 1, 0).applyQuaternion(b.turn), p = new THREE.Vector3(Math.cos(ang) * rad, 0, Math.sin(ang) * rad), eye = this.cam.position.clone().sub(b.pos), side = Math.sign(eye.dot(n)), up = p.dot(n) * side, ship = SHIP * 1.4 / this.scale(b);
+    const d = p.clone().sub(eye), hit = eye.clone().addScaledVector(d, -eye.dot(n) / d.dot(n)).length(); return hit > reach + ship || up > ship * Math.sqrt(1 - n.y * n.y);
+  }
+  /** The marks round a world as they are seen: what its globe does not hide of them. */
+  private marks(b: Body) {
+    const eye = this.cam.position.clone().sub(b.pos), out: P2[] = []; for (const r of [b.collar[0], (b.collar[0] + b.collar[1]) / 2, b.collar[1]]) for (let i = 0; i < 120; i++) { const p = new THREE.Vector3(Math.cos(i / 120 * TAU) * r, 0, Math.sin(i / 120 * TAU) * r).applyQuaternion(b.turn), d = p.clone().sub(eye).normalize(), t = -eye.dot(d); if (eye.clone().addScaledVector(d, t).length() > b.r || p.distanceTo(eye) < t) out.push(this.px(p.add(b.pos))); }
+    return out;
+  }
   /** Where along a ring a ship can be seen, for all that never moves. */
   private mask(b: Body, ring: number) {
-    const k = `${b.id} ${ring}`, had = this.masks.get(k); if (had) return had; const rad = this.rad(b, ring), own = [...this.bodies.keys()].indexOf(b.id);
+    const k = `${b.id} ${ring}`, had = this.masks.get(k); if (had) return had; const rad = this.rad(b, ring), own = [...this.bodies.keys()].indexOf(b.id), marks = this.marks(b);
     const m = Array.from({ length: FINE }, (_, i) => { const a = i / FINE * TAU, p = this.at(b, a, rad); if (p[0] < 24 || p[0] > W - 24 || p[1] < 74 || p[1] > H - 50) return false;
-      return this.discs.every((s, j) => clear(s, p, 40) > (j === own ? SHIP * .8 : SHIP + 2)) && this.hull.every(s => clear(s, p, 40) > SHIP + 6); }); this.masks.set(k, m); return m;
+      return this.above(b, a, rad) && marks.every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > SHIP) && this.discs.every((s, j) => clear(j === own ? this.balls[j] : s, p, 40) > (j === own ? SHIP * .8 : SHIP + 2)) && this.hull.every(s => clear(s, p, 40) > SHIP + 6); }); this.masks.set(k, m); return m;
   }
   /** `n` even places on a ring of which at least `m` are open, as few open ones to spare as can be; with none like that, the most there are. */
   private grid(b: Body, ring: number, m: number, a: number, taken: [P2, number][]): Grid {
@@ -37,7 +47,7 @@ export class Orbits {
   }
   /** `fixed` are ships that stand elsewhere, `here` is the bearing a ship has now. A world is laid out again only when its own ships change, and then each goes to the nearest place. */
   sync(bodies: Body[], guests: Guest[], fixed: [THREE.Vector3, number][], here: (id: string, rad: number) => number | null) {
-    const key = bodies.map(b => b.id).join(); if (key !== this.key) { this.key = key; for (const m of [this.seats, this.masks, this.grids, this.was]) m.clear(); this.bodies = new Map(bodies.map(b => [b.id, b])); this.discs = bodies.map(b => this.disc(b)); }
+    const key = bodies.map(b => b.id).join(); if (key !== this.key) { this.key = key; for (const m of [this.seats, this.masks, this.grids, this.was]) m.clear(); this.bodies = new Map(bodies.map(b => [b.id, b])); this.discs = bodies.map(b => this.disc(b, true)); this.balls = bodies.map(b => this.disc(b, false)); }
     for (const b of bodies) {
       const own = guests.filter(g => g.w === b.id), sig = own.map(g => `${g.id}${g.moving}${g.a}`).sort().join(); if (sig === this.was.get(b.id)) continue; this.was.set(b.id, sig);
       const old = new Map([...this.seats].filter(([id, s]) => s.w === b.id || own.some(g => g.id === id))); for (const id of old.keys()) this.seats.delete(id);

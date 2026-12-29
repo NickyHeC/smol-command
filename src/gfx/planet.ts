@@ -27,7 +27,7 @@ float ringShadow(vec3 p,vec3 L){ if(uRing.z<.5)return 1.0; vec3 up=uBody*vec3(0,
 export class Planet {
   private balls: [THREE.Mesh, THREE.BufferGeometry, THREE.BufferGeometry][] = []; /** Few enough points for a small ball far away, where no more could be seen. */ small(on: boolean) { for (const [m, full, few] of this.balls) m.geometry = on ? few : full; }
   group = new THREE.Group(); surface: THREE.Mesh; limb: THREE.Mesh | null = null; ring: THREE.Mesh | null = null;
-  uniforms: Record<string, THREE.IUniform>; maps: PlanetMaps | null = null; body = new THREE.Matrix4(); private axis: THREE.Quaternion;
+  uniforms: Record<string, THREE.IUniform>; maps: PlanetMaps | null = null; body = new THREE.Matrix4(); /** How the world leans: its rings and its equator lie across this. */ axis: THREE.Quaternion;
   spec: PlanetSpec; id: string;
   constructor(id: string, spec: PlanetSpec, center: THREE.Vector3, sunDir: THREE.Vector3) {
     this.id = id; this.spec = spec; this.group.position.copy(center);
@@ -119,8 +119,8 @@ function blank() { if (!_blank) { _blank = new THREE.DataTexture(new Uint8Array(
 /** Radial density: broad ringlets, sharp-edged gaps, fine grooves. `gaps` main divisions make `gaps + 1` rings. */
 function makeRing(gaps: number) {
   const W = 4096, d = new Uint8Array(W * 4); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const n1 = (seed: number) => { const v = Array.from({ length: 4097 }, () => rnd()); return (x: number) => { const i = Math.floor(x) & 4095, f = x - Math.floor(x), k = f * f * (3 - 2 * f); return v[i] * (1 - k) + v[i + 1] * k; }; };
-  const a = n1(1), b = n1(2), c = n1(3), tone = n1(4); const edges: number[] = [0]; for (let i = 0; i < gaps; i++) edges.push((i + .8 + rnd() * .5) / (gaps + 1)); edges.push(1);
+  const n1 = () => { const v = Array.from({ length: 4097 }, () => rnd()); return (x: number) => { const i = Math.floor(x) & 4095, f = x - Math.floor(x), k = f * f * (3 - 2 * f); return v[i] * (1 - k) + v[i + 1] * k; }; };
+  const a = n1(), b = n1(), c = n1(), tone = n1(); const edges: number[] = [0]; for (let i = 0; i < gaps; i++) edges.push((i + .8 + rnd() * .5) / (gaps + 1)); edges.push(1);
   const base = [.34, .82, .95, .55, .42, .30, .5, .4];
   for (let i = 0; i < W; i++) {
     const x = i / W; let v = 0; for (let k = 0; k < edges.length - 1; k++) { const w = k === 1 ? .008 : .0045; const e0 = edges[k] + (k ? w : 0), e1 = edges[k + 1] - w; const m = Math.min(1, Math.max(0, (x - e0) / .005)) * Math.min(1, Math.max(0, (e1 - x) / .003)); v += m * base[k % base.length]; }
