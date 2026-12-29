@@ -10,7 +10,7 @@ Point at anything on the map and it turns from a drawing into the real thing. Pr
 
 ## Run it
 
-You need [Node](https://nodejs.org) 22 or newer and a browser with WebGL 2.
+You need [Node](https://nodejs.org) 22 or newer and a browser with WebGL 2. On a slow computer the picture gets coarser so that it keeps moving. If the page says that 3D is switched off, turn on graphics acceleration in the browser's settings.
 
 ```bash
 npm install
@@ -93,6 +93,7 @@ Every item has a box for a note and a **Deploy** button. Deploy opens a small fo
 - **Parked ships:** `PARKED` and `GREY` in [`src/tasks.ts`](src/tasks.ts).
 - **The example day:** [`src/day.ts`](src/day.ts). How often something happens, and what. Take out the call to `dayGoesOn` in `src/main.ts` to have it stand still.
 - **Planets:** [`src/world/system.ts`](src/world/system.ts). Their names, places, sizes and air, and `uses`: which projects each one is linked to.
+  Change how a planet is painted in [`src/gfx/planet-bake.ts`](src/gfx/planet-bake.ts), then open `/paint.html` on the development server and move the saved files into `public/planets/`.
 - **Look:** [`docs/design/art-direction.md`](docs/design/art-direction.md) says what the design is after and what it leaves out.
 
 ## Moving about
@@ -114,6 +115,6 @@ If your computer is set to reduce motion, the camera cuts instead of flying.
 
 ## Credits and licence
 
-The code, ships, planets, station, sounds and music are under the [MIT licence](LICENSE). The planets, ships, sound and music are made by the code when it runs.
+The code, ships, planets, station, sounds and music are under the [MIT licence](LICENSE). The ships, sound and music are made by the code when it runs, and the pictures of the planets were painted by it.
 
 Two things come from elsewhere and keep their own terms: the stars and the Milky Way are from NASA's Deep Star Maps 2020 (NASA/Goddard Space Flight Center Scientific Visualization Studio), and the typefaces Chakra Petch and B612 Mono are under the SIL Open Font License. Details are in [`docs/ASSETS.md`](docs/ASSETS.md). NASA has nothing to do with this project and does not endorse it.
