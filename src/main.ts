@@ -183,7 +183,9 @@ function bakeSome(ms: number) {
 const labels = new Labels(); const chosen = new Selection(); document.body.insertBefore(chosen.el, ui); document.body.insertBefore(labels.el, ui); let panel: HTMLElement | null = null, keyEl: HTMLElement | null = null;
 const mode = h('span', { cls: 'mode demo' }, 'Example day'), top = h('div', { cls: 'top' }, h('button', { 'aria-label': 'smol command, back to the map', onclick: () => go('chart') }, h('b', null, 'smol command')), mode), clock = h('div', { cls: 'clock' }), foot = h('div', { cls: 'foot' }), tip = h('div', { cls: 'tip', hidden: true });
 const duo = h('div', { cls: 'duo' }, h('button', { cls: 'btn go', onclick: () => deploy({}) }, 'Deploy'), h('button', { cls: 'btn', onclick: () => go('board:coding') }, 'Open Mission Control'));
-ui.replaceChildren(top, clock, foot, duo, tip, boot);
+/** The bar along the bottom, and how much of the window it takes: it wraps to as many rows as it needs, and windows and names stay above it. */
+const bar = h('div', { cls: 'low' }, foot, duo); let low = 60; new ResizeObserver(() => { low = labels.low = Math.round(bar.offsetHeight) + 28; document.documentElement.style.setProperty('--low', low + 'px'); }).observe(bar);
+ui.replaceChildren(top, clock, bar, tip, boot);
 const turn = () => { pinned = HOURS[(HOURS.findIndex(x => x[1] === pinned) + 1) % HOURS.length][1]; hud(); }, shutKey = () => { keyEl?.remove(); keyEl = null; }, showKey = () => { if (keyEl) return shutKey(); keyEl = panels.key(shutKey); ui.append(keyEl); };
 /** New facts in the panel that is open, without losing your place in it. */
 function refresh() {
@@ -222,7 +224,7 @@ function drawLabels() {
   const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown); if (shown > 0 && !wereShown) placer.clear(); /* a fresh look just before the names appear */ wereShown = shown > 0;
   // Words keep clear of every drawing and of each other.
   const now1 = where + scene() + W + H; if (now1 !== wordsIn) { wordsIn = now1; placer.clear(); }
-  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: [...stage.dots(at, cam, k), ...atWorlds.flatMap((s): [number, number, number][] => { const c = crafts.get(s.id)!; if (scene() !== 'planet:' + s.planet) return []; const q = at(c.pos); return [[q.x, q.y, .3 * worlds.get(s.planet)!.spec.radius * .062 / c.pos.distanceTo(cam.position) * k]]; })] } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: [...home.filter(Boolean), ...greys].map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
+  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - low], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: [...stage.dots(at, cam, k), ...atWorlds.flatMap((s): [number, number, number][] => { const c = crafts.get(s.id)!; if (scene() !== 'planet:' + s.planet) return []; const q = at(c.pos); return [[q.x, q.y, .3 * worlds.get(s.planet)!.spec.radius * .062 / c.pos.distanceTo(cam.position) * k]]; })] } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: [...home.filter(Boolean), ...greys].map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
   const tag = (id: string, a: { x: number; y: number }, x: number, y: number, ...r: [() => HTMLElement[], () => void]) => { const [w, h] = labels.size(id), p = placer.put(id, a, w, h, around(x, y)); labels.put(id, p[0], p[1], 1, ...r); };
   if (where === 'chart') {
     const a = Math.max(0, (paper - .5) * 2), mid = at(V());
