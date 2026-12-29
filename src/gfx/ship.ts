@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { Kit } from './kit.ts'; import { HullLight, hullMaterial } from './hull.ts'; import { CLASSES, type ShipClass } from './fleet-classes.ts';
 /** One ship, as it is drawn. Its outlines are in fleet-classes.ts. */
-export interface ShipVisual { cls: ShipClass; pos: THREE.Vector3; quat: THREE.Quaternion; scale: number; lights: number; engine: number; solid: number; seed: number; beacon: [number, number, number]; visible: boolean }
+export interface ShipVisual { cls: ShipClass; pos: THREE.Vector3; quat: THREE.Quaternion; scale: number; lights: number; engine: number; solid: number; seed: number; beacon: [number, number, number]; visible: boolean; /** The stripe of its project, see `ribbonOf`. */ livery?: number }
+/** Every hull is white or grey. Ships of one project wear the same stripe: blue, green, yellow or red, one band or two. A ship with no project wears none. */
+const RIBBONS = 8, given = new Map<string, number>();
+export function ribbonOf(project: string | null | undefined): number {
+  if (!project) return 0; let n = given.get(project); if (n) return n;
+  const used = Array(RIBBONS).fill(0); for (const v of given.values()) used[v - 1]++; n = used.indexOf(Math.min(...used)) + 1; given.set(project, n); return n;
+}
+/** The shader reads both from one number. */ const worn = (s: ShipVisual) => s.seed % 128 + 128 * (s.livery ?? 0);
 export const NEAR_MAX = 18, FAR_MAX = 160, IDS = Object.keys(CLASSES) as ShipClass[];
 interface Hull { near: THREE.InstancedMesh; shadow: THREE.InstancedMesh; far: THREE.InstancedMesh; nI: THREE.InstancedBufferAttribute; fI: THREE.InstancedBufferAttribute; lines: THREE.BufferGeometry }
 
@@ -29,9 +36,9 @@ export class Ships {
   update(list: ShipVisual[], cam: THREE.Vector3, t: number, px: number) {
     this.list = list; this.plumeU.uTime.value = t; this.ptU.px.value = px; const vis = list.filter(s => s.visible && s.solid > 0); const d = new Map(vis.map(s => [s, s.pos.distanceToSquared(cam)])); const sorted = vis.sort((a, b) => d.get(a)! - d.get(b)!); this.nearList = sorted.filter(s => d.get(s)! < this.nearDist ** 2).slice(0, NEAR_MAX); const isNear = new Set(this.nearList); const M = new THREE.Matrix4(), sc = new THREE.Vector3(), q = new THREE.Quaternion(), off = new THREE.Matrix4(), o = new THREE.Vector3();
     const n = {} as Record<ShipClass, number>, f = {} as Record<ShipClass, number>; for (const id of IDS) n[id] = f[id] = 0; let p = 0;
-    for (const s of this.nearList) { const h = this.hulls[s.cls], i = n[s.cls]++; M.compose(s.pos, s.quat, sc.setScalar(s.scale)); h.near.setMatrixAt(i, M); h.shadow.setMatrixAt(i, M); h.nI.setXYZW(i, s.lights, s.seed, s.engine, s.solid);
+    for (const s of this.nearList) { const h = this.hulls[s.cls], i = n[s.cls]++; M.compose(s.pos, s.quat, sc.setScalar(s.scale)); h.near.setMatrixAt(i, M); h.shadow.setMatrixAt(i, M); h.nI.setXYZW(i, s.lights, worn(s), s.engine, s.solid);
       if (s.engine > .01) for (const [x, y, z, r] of CLASSES[s.cls].bells) { off.compose(o.set(x, y, z - r * .75), q, sc.set(r * .74, r * .74, r * (8 + 17 * s.engine))); off.premultiply(M); this.plume.setMatrixAt(p, off); this.pI.setXY(p, s.engine, s.seed); p++; } }
-    sorted.forEach((s, i) => { if (i >= FAR_MAX) return; const near = isNear.has(s), br = near ? 0 : 1; this.ptsP.setXYZ(i, s.pos.x, s.pos.y, s.pos.z); this.ptsC.setXYZ(i, s.beacon[0] * br, s.beacon[1] * br, s.beacon[2] * br); if (!near) { const h = this.hulls[s.cls], j = f[s.cls]++; M.compose(s.pos, s.quat, sc.setScalar(s.scale)); h.far.setMatrixAt(j, M); h.fI.setXYZW(j, s.lights, s.seed, s.engine, s.solid); } });
+    sorted.forEach((s, i) => { if (i >= FAR_MAX) return; const near = isNear.has(s), br = near ? 0 : 1; this.ptsP.setXYZ(i, s.pos.x, s.pos.y, s.pos.z); this.ptsC.setXYZ(i, s.beacon[0] * br, s.beacon[1] * br, s.beacon[2] * br); if (!near) { const h = this.hulls[s.cls], j = f[s.cls]++; M.compose(s.pos, s.quat, sc.setScalar(s.scale)); h.far.setMatrixAt(j, M); h.fI.setXYZW(j, s.lights, worn(s), s.engine, s.solid); } });
     const mat = vis.some(s => s.solid < .999) ? this.part : this.whole; for (const id of IDS) { const h = this.hulls[id]; h.near.material = h.far.material = mat; h.near.count = h.shadow.count = n[id]; h.far.count = f[id]; if (n[id]) { h.near.instanceMatrix.needsUpdate = h.shadow.instanceMatrix.needsUpdate = h.nI.needsUpdate = true; } if (f[id]) h.far.instanceMatrix.needsUpdate = h.fI.needsUpdate = true; }
     this.plume.count = p; this.plume.instanceMatrix.needsUpdate = this.pI.needsUpdate = true; this.pts.geometry.setDrawRange(0, Math.min(sorted.length, FAR_MAX)); this.ptsP.needsUpdate = this.ptsC.needsUpdate = true;
     // Engines throw light on what is around them, their own hull first.

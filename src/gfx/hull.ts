@@ -19,16 +19,16 @@ export function hullMaterial(light: HullLight, o: { windows?: number; tint?: [nu
   return new THREE.ShaderMaterial({
     uniforms: { ...light.uniforms, uTint: { value: new THREE.Vector3(...(o.tint ?? [.885, .91, .95])) }, uSolid: { value: 1 }, uBand: { value: new THREE.Vector3(...(o.band ?? [.70, .71, .73])) }, uS: { value: o.scale ?? 1 }, uWear: { value: o.wear ?? .10 }, uWin: { value: o.windows ?? 1 }, uSeed: { value: o.seed ?? 0 }, uPower: { value: 1 }, uPl: { value: o.plate ?? 1 } } as Record<string, THREE.IUniform>,
     side: THREE.DoubleSide, defines: o.whole ? { WHOLE: 1 } : {},
-    vertexShader: /* glsl */ `attribute vec4 aux; varying vec3 vW,vN,vL; varying vec2 vU; varying vec4 vA; varying vec4 vI;
+    vertexShader: /* glsl */ `attribute vec4 aux; varying vec3 vW,vN,vL; varying vec2 vU; varying vec4 vA; varying vec4 vI; varying float vR;
 #ifdef USE_INSTANCING
 attribute vec4 aInst;
 #endif
-void main(){ mat4 m=modelMatrix; vI=vec4(1.0,0.0,0.0,1.0);
+void main(){ mat4 m=modelMatrix; vI=vec4(1.0,0.0,0.0,1.0); vR=0.0;
 #ifdef USE_INSTANCING
-m=modelMatrix*instanceMatrix; vI=aInst;
+m=modelMatrix*instanceMatrix; vI=aInst; vR=floor(aInst.y/128.0); vI.y-=vR*128.0;
 #endif
 vec4 w=m*vec4(position,1.0); vW=w.xyz; vN=mat3(m)*normal; vL=position; vU=uv; vA=aux; gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: /* glsl */ `precision highp float; precision highp int; varying vec3 vW,vN,vL; varying vec2 vU; varying vec4 vA; varying vec4 vI;
+    fragmentShader: /* glsl */ `precision highp float; precision highp int; varying vec3 vW,vN,vL; varying vec2 vU; varying vec4 vA; varying vec4 vI; varying float vR;
 uniform vec3 uSun,uFill,uFillDir,uAmb,uTint,uBand; uniform samplerCube tEnv; uniform float uPl,uSolid,uE,uS,uWear,uWin,uTime,uSeed,uShadowT,uShadowR,uPower; uniform sampler2D tShadow; uniform mat4 uShadowM; uniform vec4 uPoint[6]; uniform vec3 uPointC[6];
 ${NOISE}
 float h2(vec2 p){ return hash13(vec3(p,uSeed+3.0)); } float n2(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -69,13 +69,17 @@ void main(){
     vec3 c=mix(vec3(.034,.046,.023),vec3(.056,.066,.034),t)*(.8+.4*n2(q*31.0)); vec3 tree=mix(vec3(.012,.025,.013),vec3(.034,.052,.022),k.z)*(.30+.95*crown)*(1.0+1.3*lit*(1.0-far)); float tr=max(wood,step(.84,k.z)*smoothstep(.15,.3,crown)); c=mix(c,tree,tr);
     float pw=.007+px*.25, path=(1.0-smoothstep(pw*.6,pw*1.4,abs(land-.5)))*.8, water=smoothstep(.335,.325,f2(q*.6+part*50.0)); c=mix(c,vec3(.15,.13,.105),path*(1.0-tr*.7)); c=mix(c,vec3(.007,.018,.024),water); alb=c; metal=0.0; rough=mix(.95,.10,water);
     vec2 li=floor(q*1.3),lf=fract(q*1.3)-.25-.5*vec2(h2(li+part),h2(li+7.0+part)); emis+=c*vec3(1.0,.84,.60)*(1.0+8.0*exp(-dot(lf,lf)*42.0))*uWin; }
-  emis*=(m==4||m==9||m==10)?max(vI.x,0.0):1.0; alb*=mix(1.0,.10,sat(-vI.x)); /* a ship gone dark is a dead hull, not a bright one with its lamps off */ emis+=frontier*vec3(.55,.80,1.25)*(vI.w<uSolid?16.0:1.6); // a new ship is drawn from the nose back, in a line of light
+  emis*=(m==4||m==9||m==10)?max(vI.x,0.0):1.0; alb*=mix(1.0,.72,sat(-vI.x)); /* a ship with nothing going on is grey, never dark */
+  if(vR>.5&&(m==0||m==1||m==4||m==6||m==7)){ // a ribbon across both wings, swept like their edges; the second four have two
+    int n=int(vR+.5); int r=n>4?n-4:n; vec3 c=r==1?vec3(.07,.27,1.0):r==2?vec3(.05,.70,.26):r==3?vec3(1.0,.56,.03):vec3(1.0,.07,.04); float s=vL.z+abs(vL.x)*1.15, w=fwidth(s)+1e-5; float k=smoothstep(-w,w,s+.30)*smoothstep(-w,w,-.10-s)+(n>4?smoothstep(-w,w,s+.56)*smoothstep(-w,w,-.36-s):0.0); k=sat(k); alb=mix(alb,c,k); metal*=1.0-k; rough=mix(rough,.45,k); emis+=c*k*.35; }
+  emis+=frontier*vec3(.55,.80,1.25)*(vI.w<uSolid?16.0:1.6); // a new ship is drawn from the nose back, in a line of light
   vec3 N=normalize(Ng+T*bump.x+B*bump.y); rough=clamp(rough,.08,1.0); float a=rough*rough; { float v=length(fwidth(N)); a=sqrt(min(1.0,a*a+min(v*v*.5,.18))); }
   vec3 F0=mix(vec3(.04),alb,metal), dif=alb*(1.0-metal); float nv=max(dot(N,V),.02); vec3 Lo=vec3(0);
   float nl=dot(N,uSun); if(nl>0.0&&dot(Ng,uSun)>-.05){ float sh=shadow(vW,Ng)*smoothstep(-.02,.06,dot(Ng,uSun)); vec3 H=normalize(V+uSun); float nh=max(dot(N,H),0.0),vh=max(dot(V,H),0.0); vec3 F=F0+(1.0-F0)*pow(1.0-vh,5.0); Lo+=(dif/PI*(1.0-F)+F*D(nh,a)*G(nl,nv,a)+(m==0||m==4||m==7?.075:0.0)*D(nh,max(a*.30,.02))*G(nl,nv,.1))*nl*uE*vec3(1.0,.965,.91)*sh; }
   // Light from the giant: broad, so it reads as a second, soft, warm sky.
   float fw=sat(dot(N,uFillDir)*.55+.45); fw*=fw; Lo+=dif*uFill*fw; vec3 R=reflect(-V,N); vec3 Fv=F0+(max(vec3(1.0-rough),F0)-F0)*pow(1.0-nv,5.0); float under=mix(1.0,.55,sat(-dot(N,vec3(0,1,0))*.6)); Lo+=Fv*env(R,rough)*under+dif*uAmb*1.6;
   for(int i=0;i<6;i++){ if(uPoint[i].w<=0.0)continue; vec3 d=uPoint[i].xyz-vW; float r2=dot(d,d); vec3 l=d/sqrt(r2); float k=sat(dot(N,l)*.8+.2); vec3 H=normalize(V+l); Lo+=(dif/PI+F0*D(max(dot(N,H),0.0),max(a,.12))*.25)*k*uPointC[i]/(r2+uPoint[i].w); }
-  gl_FragColor=vec4(max(Lo*mix(1.0,.34,sat(-vI.x))+emis,0.0),1.0);
+  Lo+=alb*sat(-vI.x)*(.10+.10*nv); // and whichever way it is turned, it can be seen
+  gl_FragColor=vec4(max(Lo+emis,0.0),1.0);
 }` });
 }

@@ -28,7 +28,7 @@ export class Stage {
     const xs = spots.map(s => s.x), ys = spots.map(s => s.y), wide = Math.max(...xs) - Math.min(...xs), mid = Math.min(-room * .2, room / 3 - .12 - wide / 2), mx = (Math.min(...xs) + Math.max(...xs)) / 2 - mid, my = (Math.min(...ys) + Math.max(...ys)) / 2 - .07;
     for (const e of this.shown.values()) e.on = false; this.center.copy(world.p).addScaledVector(eye, z * r).addScaledVector(right, mid * k); this.radius = 1.3 * k;
     list.forEach((g, i) => {
-      const s = spots[i], pos = world.p.clone().addScaledVector(eye, z * r + s.along * .22 * k).addScaledVector(right, (s.x - mx) * k).addScaledVector(up, (s.y - my) * k), quat = level.clone(); if (g.adrift) quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.16, -.30, -.55)));
+      const s = spots[i], pos = world.p.clone().addScaledVector(eye, z * r + s.along * .22 * k).addScaledVector(right, (s.x - mx) * k).addScaledVector(up, (s.y - my) * k), quat = level.clone(); if (g.adrift) quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.05, -.22, .16)));
       const had = this.shown.get(g.id); this.shown.set(g.id, { v: had?.v ?? { ...g.craft, pos: g.craft.pos.clone(), quat: g.craft.quat.clone() }, k: 0, pos, quat, size, guest: g, on: true });
     });
   }
@@ -43,7 +43,7 @@ export class Stage {
   update(t: number, dt: number, still: boolean, rest: boolean) {
     for (const [id, e] of this.shown) {
       e.k = still ? +e.on : Math.max(0, Math.min(1, e.k + (!e.on ? -dt / .25 : rest ? dt / .5 : 0))); if (!e.on && e.k <= 0) { this.shown.delete(id); continue; }
-      const c = e.guest.craft, v = e.v, s = c.seed, run = e.guest.running; Object.assign(v, { cls: c.cls, lights: c.lights, engine: run ? still ? .8 : .8 + .06 * Math.sin(t * 7 + s) : c.engine, solid: e.k * e.k * (3 - 2 * e.k), beacon: e.k < 1 ? [0, 0, 0] : c.beacon, visible: c.visible, scale: e.size });
+      const c = e.guest.craft, v = e.v, s = c.seed, run = e.guest.running; Object.assign(v, { cls: c.cls, livery: c.livery, lights: c.lights, engine: run ? still ? .8 : .8 + .06 * Math.sin(t * 7 + s) : c.engine, solid: e.k * e.k * (3 - 2 * e.k), beacon: e.k < 1 ? [0, 0, 0] : c.beacon, visible: c.visible, scale: e.size });
       v.quat.copy(e.quat); v.pos.copy(e.pos); if (!still) v.pos.y += Math.sin(t * .35 + s) * .035 * e.size;
     }
   }

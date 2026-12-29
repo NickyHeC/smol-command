@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PlanetId, Ship, ShipState } from '../types.ts';
-import { INK, inkU, Lines, type RGB } from '../gfx/ink.ts'; import { Planet } from '../gfx/planet.ts'; import { HullLight, hullMaterial } from '../gfx/hull.ts'; import { Ships, type ShipVisual } from '../gfx/ship.ts'; import type { ShipClass } from '../gfx/fleet-classes.ts'; import { berth, places, GATE0, GATES, GATE_STEP, PARK, type Station } from '../gfx/station.ts'; import { clear, outline, type P2, type Shape } from '../ui/place.ts'; import { route } from './route.ts'; import { Orbits } from './orbits.ts'; import { WORLDS } from './system.ts'; 
+import { INK, inkU, Lines, type RGB } from '../gfx/ink.ts'; import { Planet } from '../gfx/planet.ts'; import { HullLight, hullMaterial } from '../gfx/hull.ts'; import { Ships, type ShipVisual } from '../gfx/ship.ts'; import type { ShipClass } from '../gfx/fleet-classes.ts'; import { berth, places, GATE0, GATES, GATE_STEP, PARK, type Station } from '../gfx/station.ts'; import { clear, outline, type P2, type Shape } from '../ui/place.ts'; import { route } from './route.ts'; import { Orbits } from './orbits.ts'; import { pairs, WORLDS } from './system.ts'; const LINKS = pairs(WORLDS.map(w => [w.id, w.uses])); 
 /**
  * The opening map, drawn like a sea chart. Everything is drawn in ink until it is pointed at; then the drawing becomes the thing.
  * Lines run to the worlds with ships at work. The outer dial is the clock, with the sun on it.
@@ -30,7 +30,7 @@ function outermost(o: THREE.Object3D) {
 const ease = (x: number) => x < 0 ? 0 : x > 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
 
 export class Chart {
-  scene = new THREE.Scene(); worlds = new Map<string, World>(); light: HullLight; casters = new THREE.Scene(); ships: Ships; marks = new Map<string, Mark>(); private paper: THREE.Mesh; private grid = new Lines(); private routes = new Lines(); private lanes = new Lines(); private out = new Map<string, number>(); private shells: { o: THREE.Object3D; pts: THREE.Vector3[] }[] | null = null; /** Where the labels are, on the picture: left, top, right, bottom. */ words: number[][] = []; private glyphs = new Lines({ front: true }); private gate = new Lines(); hover: Hit = null; ink = 1; paperK = 1; private stWire: Lines[] = []; private stMat: THREE.ShaderMaterial; private stParts: { solid: THREE.Object3D; src: THREE.Object3D }[] = []; stG = new THREE.Group(); stReveal = 0; stWant = 0; private src: Station; hours = 12; reduced = false; allReal = false;
+  scene = new THREE.Scene(); worlds = new Map<string, World>(); light: HullLight; casters = new THREE.Scene(); ships: Ships; marks = new Map<string, Mark>(); private paper: THREE.Mesh; private grid = new Lines(); private routes = new Lines(); private lanes = new Lines(); private out = new Map<string, number>(); private shells: { o: THREE.Object3D; pts: THREE.Vector3[] }[] | null = null; /** Where the labels are, on the picture: left, top, right, bottom. */ words: number[][] = []; private glyphs = new Lines(); private gate = new Lines(); hover: Hit = null; ink = 1; paperK = 1; private stWire: Lines[] = []; private stMat: THREE.ShaderMaterial; private stParts: { solid: THREE.Object3D; src: THREE.Object3D }[] = []; stG = new THREE.Group(); stReveal = 0; stWant = 0; private src: Station; hours = 12; reduced = false; allReal = false;
   constructor(sun: THREE.Vector3, st: Station, env: THREE.Texture) {
     this.src = st; this.light = new HullLight(sun, 2048); this.light.uniforms.tEnv.value = env; this.light.radius = 34 * STATION_SCALE / .6;
     const pm = new THREE.ShaderMaterial({ uniforms: { k: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: `varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,0.0,1.0); }`, fragmentShader: `varying vec2 v; uniform float k; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); } void main(){ float r=length((v-vec2(0.0,.12))*vec2(.80,1.0)); float g=1.0-smoothstep(0.0,1.15,r); gl_FragColor=vec4(vec3(.030)*g*(.94+.12*h(gl_FragCoord.xy)),k); }` });
@@ -53,7 +53,7 @@ export class Chart {
     for (const [id, src] of Object.entries(parts)) { const g = new THREE.Group(); const m = src.children.find(c => (c as THREE.Mesh).isMesh && !(c as THREE.InstancedMesh).isInstancedMesh) as THREE.Mesh; g.add(new THREE.Mesh(m.geometry, this.stMat)); const l = new Lines({ front: true }).from(st.lines.find(x => x.parent === id)!.geo, INK.silver, id === 'body' ? .62 : .5, .9).done(); l.mesh.renderOrder = 4; this.stWire.push(l); g.add(l.mesh); this.stG.add(g); if (id !== 'body') { g.position.copy(src.position); g.scale.copy(src.scale); this.stParts.push({ solid: g, src }); } const cg = new THREE.Mesh(m.geometry, this.light.depthMat); cg.userData.of = g; this.casters.add(cg); }
     this.stG.scale.setScalar(STATION_SCALE); this.stG.rotation.copy(st.group.rotation); this.scene.add(this.stG); this.gate.mesh.position.copy(st.gateG.position); this.gate.mesh.quaternion.copy(st.gateG.quaternion); this.stG.add(this.gate.mesh); this.gate.mesh.renderOrder = 4;
     this.ships = new Ships(this.light); this.ships.pts.visible = false; this.ships.nearDist = 1e9; this.scene.add(this.ships.group);
-    this.grid.mesh.renderOrder = -5; this.routes.mesh.renderOrder = this.lanes.mesh.renderOrder = -4; this.glyphs.mesh.renderOrder = 8; this.scene.add(this.grid.mesh, this.routes.mesh, this.lanes.mesh, this.glyphs.mesh); this.drawGrid(); this.drawGate();
+    this.grid.mesh.renderOrder = -5; this.lanes.mesh.renderOrder = -4; /* After the worlds: the near half of a collar lies in front of its world, the far half behind. */ this.routes.mesh.renderOrder = 5; this.glyphs.mesh.renderOrder = 8; this.scene.add(this.grid.mesh, this.routes.mesh, this.lanes.mesh, this.glyphs.mesh); this.drawGrid(); this.drawGate();
   }
   private drawGrid() {
     const g = this.grid.clear(), c = V(); for (const r of [DIAL, DIAL + 5]) g.circle(c, r, INK.dim, .7, 1); g.circle(c, DIAL - 2, INK.faint, .5, .7);
@@ -100,9 +100,13 @@ export class Chart {
     const X = V().setFromMatrixColumn(cam.matrixWorld, 0), Y = V().setFromMatrixColumn(cam.matrixWorld, 1); for (const w of this.worlds.values()) { const pts: (P2 | null)[] = [], R = w.r * (w.planet.spec.ring?.outer ?? 1); for (let i = 0; i < 24; i++) { const x = Math.cos(i / 24 * TAU), y = Math.sin(i / 24 * TAU); pts.push(px(w.pos.clone().addScaledVector(X, x * R).addScaledVector(Y, y * R)), px(V(x, 0, y).multiplyScalar(w.r + 4).add(w.pos))); } shapes.push(outline(pts)); }
     for (const [x0, y0, x1, y1] of this.words) shapes.push(outline([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])); const GAP = 8, ships = [...this.marks.values()].map(m => px(m.pos)).filter(p => !!p);
     const room = (p: P2 | null) => { if (!p) return -1; let d = 99; for (const s of shapes) d = Math.min(d, clear(s, p, GAP + 1) - GAP); for (const s of ships) { const a = Math.abs(s[0] - p[0]), b = Math.abs(s[1] - p[1]); if (a < 24 && b < 24) d = Math.min(d, Math.hypot(a, b) - 15); } return d; };
-    for (const w of this.worlds.values()) { const blue = !!this.out.get(w.id), at = this.way(w, cam, blue), N = blue ? 72 : 2 * Math.round(w.pos.length() / 5), pt = Array.from({ length: N + 1 }, (_, i) => at(i / N)), sc = pt.map(px), d = sc.map(room); let run: [number, number][] = [], long = 0;
+    /** A line along `at`, drawn wherever it has room: solid and blue, or dotted. */
+    const draw = (at: (u: number) => THREE.Vector3, blue: boolean, N: number) => { const pt = Array.from({ length: N + 1 }, (_, i) => at(i / N)), sc = pt.map(px), d = sc.map(room); let run: [number, number][] = [], long = 0;
       const flush = () => { if (long >= 22) for (const [a, b] of run) { if (blue) l.seg(at(a / N), at(b / N), INK.blue, .75, 1.3); else if (Math.floor(a) % 2) l.seg(at(a / N), at(b / N), INK.dim, .30, .8); } run = []; long = 0; };
-      for (let i = 0; i < N; i++) { const p = d[i], q = d[i + 1]; if (p <= 0 && q <= 0) { flush(); continue; } const cut = p / (p - q), a = p <= 0 ? i + cut : i, b = q <= 0 ? i + cut : i + 1; if (p <= 0) flush(); run.push([a, b]); const A = sc[i], B = sc[i + 1]; if (A && B) long += Math.hypot(A[0] - B[0], A[1] - B[1]) * (b - a); if (q <= 0) flush(); } flush(); }
+      for (let i = 0; i < N; i++) { const p = d[i], q = d[i + 1]; if (p <= 0 && q <= 0) { flush(); continue; } const cut = p / (p - q), a = p <= 0 ? i + cut : i, b = q <= 0 ? i + cut : i + 1; if (p <= 0) flush(); run.push([a, b]); const A = sc[i], B = sc[i + 1]; if (A && B) long += Math.hypot(A[0] - B[0], A[1] - B[1]) * (b - a); if (q <= 0) flush(); } flush(); };
+    for (const w of this.worlds.values()) { const blue = !!this.out.get(w.id); draw(this.way(w, cam, blue), blue, blue ? 72 : 2 * Math.round(w.pos.length() / 5)); }
+    // Between two worlds when one points at the other: the same dots, always straight.
+    for (const [a, b] of LINKS) { const A = this.worlds.get(a), B = this.worlds.get(b); if (A && B) draw(u => A.pos.clone().lerp(B.pos, u), false, 2 * Math.round(A.pos.distanceTo(B.pos) / 5)); }
     l.done();
   }
   private orbits: Orbits | null = null;
@@ -115,7 +119,7 @@ export class Chart {
   }
   /** Which place in the circle a finished ship has. */ placeOf: (id: string) => number = () => 0;
   /** Round a world ships fly along the ring; in the circle they face away from the centre. */
-  private face(p: Place, ang: number) { return p.w === CENTRE || p.out ? Math.PI / 2 - ang : -ang; }
+  private face(p: Place, ang: number) { return p.w === CENTRE ? Math.PI / 2 - ang : -ang; }
   private slot(x: Ship, k: string): Place {
     if (k === 'park') { const p = berth(this.placeOf(x.id)).pos; return { w: CENTRE, ang: Math.atan2(p.z, p.x), rad: p.length() * STATION_SCALE }; }
     const w = this.worlds.get(x.planet as PlanetId)!, s = this.orbits?.seats.get(x.id); return s ? { w, ang: s.ang, rad: s.rad, out: !s.moving } : { w, ang: 0, rad: w.r + 8, out: false };

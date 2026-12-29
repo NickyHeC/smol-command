@@ -37,7 +37,7 @@ export class Placer {
   }
   /** The spot for these words: the first of `spots` that is clear, or the least bad one. They stay where they are while that is still good. */
   put(id: string, a: { x: number; y: number }, w: number, h: number, spots: P2[], others: { x: number; y: number }[] = []): P2 {
-    // A name is nearer to its own ship than to any other.
+    // A name is nearer to its own ship or world than to any other.
     const off = (x: number, y: number, o: { x: number; y: number }) => Math.hypot(Math.max(x - o.x, 0, o.x - x - w), Math.max(y - o.y, 0, o.y - y - h)), cost = (x: number, y: number) => { const d = off(x, y, a); return this.cost(x, y, w, h) + others.reduce((c, o) => c + (off(x, y, o) < d + 6 ? 12 : 0), 0); };
     let p = this.at.get(id); if (this.look || !p || Math.abs(p.w - w) > 1 || Math.abs(p.h - h) > 1) {
       let best = spots[0], top = 1e9; for (let i = 0; i < spots.length && i * .5 < top; i++) { const c = cost(spots[i][0], spots[i][1]) * 5 + i * .5; if (c < top) { top = c; best = spots[i]; } }
@@ -45,5 +45,7 @@ export class Placer {
     }
     p.w = w; p.h = h; p.x += (p.tx - p.x) * this.ease; p.y += (p.ty - p.y) * this.ease; this.taken.push([a.x + p.tx, a.y + p.ty, a.x + p.tx + w, a.y + p.ty + h]); return [a.x + p.x, a.y + p.y];
   }
+  /** Whether no words that have a spot are in the way here. */
+  open(x: number, y: number, w: number, h: number) { return this.taken.every(o => x > o[2] || x + w < o[0] || y > o[3] || y + h < o[1]); }
   clear() { this.at.clear(); this.due = true; }
 }
