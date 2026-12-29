@@ -24,9 +24,11 @@ export function besideShip(s: { x: number; y: number }, f: number, w: number, h:
   const at = (x: number, y: number): P2 => [Math.max(min, x), y]; return [at(s.x - w * .72, s.y + .36 * f + 10), at(s.x - w * .85, s.y + .36 * f + 6), at(s.x - w * .5, s.y + .62 * f + 10), at(s.x - w * .3, s.y + .72 * f + 10), at(s.x, s.y + .66 * f + 8), at(s.x + .3 * f, s.y + .5 * f + 8), at(s.x - w - .1 * f, s.y + .2 * f), at(s.x + .34 * f, s.y - .3 * f - h * .6), at(s.x + .1 * f, s.y - .5 * f - h), ...around(s.x - w / 2, s.y + .45 * f + 8)];
 }
 export class Placer {
-  private at = new Map<string, { x: number; y: number; tx: number; ty: number }>(); private taken: Box[] = []; private look = false; private last = -9; private ease = 1; private shapes: Shape[] = []; private dots: [number, number, number][] = []; private room: Box = [0, 0, 0, 0];
-  /** Looks for better spots five times a second and glides to them; in between, words only follow what they name. `room` is what may be used of the screen. */
-  begin(now: number, dt: number, still: boolean, room: Box, things: () => { shapes: Shape[]; dots: [number, number, number][] }) { this.look = now - this.last > .2 || now < this.last; if (this.look) { this.last = now; const t = things(); this.shapes = t.shapes; this.dots = t.dots; this.room = room; } this.taken = []; this.ease = still ? 1 : 1 - Math.exp(-dt * 7); }
+  private at = new Map<string, { x: number; y: number; tx: number; ty: number; w: number; h: number }>(); private due = true; private taken: Box[] = []; private look = false; private held = false; private last = -9; private ease = 1; private shapes: Shape[] = []; private dots: [number, number, number][] = []; private room: Box = [0, 0, 0, 0];
+  /** Something was added or changed: look again, though words move only if their spot is no longer good. */
+  again() { this.due = true; }
+  /** Looks for better spots five times a second, or with `hold` not at all; otherwise words only follow what they name. `room` is what may be used of the screen. */
+  begin(now: number, dt: number, still: boolean, hold: boolean, room: Box, things: () => { shapes: Shape[]; dots: [number, number, number][] }) { this.look = this.due || !hold && (now - this.last > .2 || now < this.last); this.due = false; this.held = hold; if (this.look) { this.last = now; const t = things(); this.shapes = t.shapes; this.dots = t.dots; this.room = room; } this.taken = []; this.ease = still ? 1 : 1 - Math.exp(-dt * 7); }
   private cost(x: number, y: number, w: number, h: number) {
     let c = 0; const [l, t, r, b] = this.room; c += 3 * (Math.max(0, l - x) + Math.max(0, x + w - r) + Math.max(0, t - y) + Math.max(0, y + h - b));
     for (const o of this.taken) { const ox = Math.min(x + w, o[2]) - Math.max(x, o[0]) + 8, oy = Math.min(y + h, o[3]) - Math.max(y, o[1]) + 6; if (ox > 0 && oy > 0) c += 4 * Math.min(ox, oy); }
@@ -34,12 +36,14 @@ export class Placer {
     const nx = Math.max(2, Math.ceil(w / 26)), ny = Math.max(2, Math.ceil(h / 20)); for (const s of this.shapes) { if (x > s.box[2] + PAD || x + w < s.box[0] - PAD || y > s.box[3] + PAD || y + h < s.box[1] - PAD) continue; let worst = 0; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) worst = Math.max(worst, PAD - clear(s, [x + w * i / nx, y + h * j / ny], PAD)); c += 2 * worst; } return c;
   }
   /** The spot for these words: the first of `spots` that is clear, or the least bad one. They stay where they are while that is still good. */
-  put(id: string, a: { x: number; y: number }, w: number, h: number, spots: P2[]): P2 {
-    let p = this.at.get(id); if (this.look || !p) {
-      let best = spots[0], top = 1e9; for (let i = 0; i < spots.length && i * .5 < top; i++) { const c = this.cost(spots[i][0], spots[i][1], w, h) * 5 + i * .5; if (c < top) { top = c; best = spots[i]; } }
-      const now = p && this.cost(a.x + p.tx, a.y + p.ty, w, h) * 5; const far = p && Math.hypot(a.x + p.tx - best[0], a.y + p.ty - best[1]) > 90; if (!p) this.at.set(id, p = { x: best[0] - a.x, y: best[1] - a.y, tx: best[0] - a.x, ty: best[1] - a.y }); else if (now! > top + 1 || (far && top < 20)) { p.tx = best[0] - a.x; p.ty = best[1] - a.y; }
+  put(id: string, a: { x: number; y: number }, w: number, h: number, spots: P2[], others: { x: number; y: number }[] = []): P2 {
+    // A name is nearer to its own ship than to any other.
+    const off = (x: number, y: number, o: { x: number; y: number }) => Math.hypot(Math.max(x - o.x, 0, o.x - x - w), Math.max(y - o.y, 0, o.y - y - h)), cost = (x: number, y: number) => { const d = off(x, y, a); return this.cost(x, y, w, h) + others.reduce((c, o) => c + (off(x, y, o) < d + 6 ? 12 : 0), 0); };
+    let p = this.at.get(id); if (this.look || !p || Math.abs(p.w - w) > 1 || Math.abs(p.h - h) > 1) {
+      let best = spots[0], top = 1e9; for (let i = 0; i < spots.length && i * .5 < top; i++) { const c = cost(spots[i][0], spots[i][1]) * 5 + i * .5; if (c < top) { top = c; best = spots[i]; } }
+      const now = p && cost(a.x + p.tx, a.y + p.ty) * 5; const far = p && Math.hypot(a.x + p.tx - best[0], a.y + p.ty - best[1]) > 90; if (!p) this.at.set(id, p = { x: best[0] - a.x, y: best[1] - a.y, tx: best[0] - a.x, ty: best[1] - a.y, w, h }); else if (this.held ? now! > top + 40 : now! > top + 1 || (far && top < 20)) { p.tx = best[0] - a.x; p.ty = best[1] - a.y; }
     }
-    p.x += (p.tx - p.x) * this.ease; p.y += (p.ty - p.y) * this.ease; this.taken.push([a.x + p.tx, a.y + p.ty, a.x + p.tx + w, a.y + p.ty + h]); return [a.x + p.x, a.y + p.y];
+    p.w = w; p.h = h; p.x += (p.tx - p.x) * this.ease; p.y += (p.ty - p.y) * this.ease; this.taken.push([a.x + p.tx, a.y + p.ty, a.x + p.tx + w, a.y + p.ty + h]); return [a.x + p.x, a.y + p.y];
   }
-  clear() { this.at.clear(); this.last = -9; }
+  clear() { this.at.clear(); this.due = true; }
 }

@@ -74,7 +74,7 @@ const RANK: Ship['state'][] = ['working', 'waiting', 'docked'];
 function setStage() {
   const [k, id] = split(view), w = worlds.get(id), side = sides.get(id); if (where !== 'space' || k !== 'planet' || !w || !side) return stage.clear();
   const l = fleet.filter(s => s.planet === id).sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state));
-  stage.set({ p: w.group.position, r: w.spec.radius, ring: w.spec.ring?.outer }, side, FAR * wide(), FAR * wide() * Math.tan(17 * Math.PI / 180) * (innerWidth - (panel && innerWidth > 820 ? panel.offsetWidth + 24 : 0)) / innerHeight, l.map(s => ({ id: s.id, craft: crafts.get(s.id)!, away: s.state !== 'docked', running: s.state === 'working' })));
+  stage.set({ p: w.group.position, r: w.spec.radius, ring: w.spec.ring?.outer }, side, FAR * wide(), FAR * wide() * Math.tan(17 * Math.PI / 180) * (innerWidth - (panel && innerWidth > 820 ? panel.offsetWidth + 24 : 0)) / innerHeight, l.map(s => ({ id: s.id, craft: crafts.get(s.id)!, running: s.state === 'working' })));
 }
 /** Beside a ship and a little ahead of it, on its sunlit side, with its world or the centre beyond. */
 function shipShot(id: string): Shot {
@@ -128,12 +128,15 @@ function hud() {
   const at = (document.activeElement as HTMLElement | null)?.dataset.k; foot.replaceChildren(...Object.entries(KEYS).filter(([k]) => !(k === 'm' && view === 'chart' && !rig.panned) && !(k === 'h' && view === 'centre')).map(([k, [t, f]]) => h('button', { 'data-k': k, onclick: f, ...(k === 's' || k === 'n' ? { 'aria-pressed': String(k === 's' ? sound.on : music.on) } : {}) }, h('kbd', null, k.toUpperCase()), ' ', t)));
   const hr = pinned ?? hoursNow(), name = HOURS.find(x => x[1] === pinned)?.[0]; clock.replaceChildren(h('button', { onclick: turn }, `Light: ${pinned === null ? '' : (name ?? '') + ' '}${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')}`)); if (at) foot.querySelector<HTMLElement>(`[data-k="${at}"]`)?.focus();
 }
-const placer = new Placer(); let lastWords = 0, wordsIn = '';
+const placer = new Placer(); let lastWords = 0, wordsIn = '', restless = 0, stirred = -9;
 function drawLabels() {
-  const cam = e.camera, W = innerWidth, H = innerHeight, deck = panel?.classList.contains('deck'), side = panel && !deck ? W - panel.offsetWidth - 30 : W, left = deck ? panel!.offsetWidth + 24 : 0; labels.begin(left, side); if (dive || rise) return labels.end(); const at = labels.where(cam), k = H / 2 / Math.tan(cam.fov * Math.PI / 360);
+  const cam = e.camera, W = innerWidth, H = innerHeight, deck = panel?.classList.contains('deck'), side = panel && !deck ? W - panel.offsetWidth - 30 : W, left = deck ? panel!.offsetWidth + 24 : 0; labels.begin(left, side); if (dive || rise) { restless = now; labels.fade(0); return labels.end(); } const at = labels.where(cam), k = H / 2 / Math.tan(cam.fov * Math.PI / 360);
+  // Names wait until everything has come to rest, find their spots unseen, and then stay there.
+  if (rig.moving || stage.waiting || Math.abs(shift - shiftTo) > .5 || (where === 'chart' && paper < 1)) restless = now; if (rig.stirred) stirred = now;
+  const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown);
   // Words keep clear of every drawing and of each other.
   const now1 = where + view + W + H; if (now1 !== wordsIn) { wordsIn = now1; placer.clear(); }
-  placer.begin(now, now - lastWords, reduced.matches || rig.moving, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: stage.dots(at, cam, k) } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: home.map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
+  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: stage.dots(at, cam, k) } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: home.map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
   const tag = (id: string, a: { x: number; y: number }, x: number, y: number, ...r: [() => HTMLElement[], () => void]) => { const [w, h] = labels.size(id), p = placer.put(id, a, w, h, around(x, y)); labels.put(id, p[0], p[1], 1, ...r); };
   if (where === 'chart') {
     const a = Math.max(0, (paper - .5) * 2), mid = at(V());
@@ -146,7 +149,7 @@ function drawLabels() {
     const A = at(station.local(V(0, 0, RING.z))), r = RING.R / cam.position.length() * k, B = at(station.local(V(0, 0, HEAD_RING.z)));
     tag('b0', A, A.x - r * .9 - 90, A.y - r * 1.02 - 16, () => [h('b', null, BOARDS[0].name), h('span', null, BOARDS[0].ring)], () => go('board:' + BOARDS[0].id));
     tag('b1', B, B.x - 30, B.y + r * .62 + 8, () => [h('b', null, BOARDS[1].name), h('span', null, BOARDS[1].ring)], () => go('board:' + BOARDS[1].id));
-  } else for (const [id, x] of stage.across(cam)) if (x.on && x.k > .6) { const f = fleet.find(s => s.id === id)!, s = at(x.v.pos), [lw, lh] = labels.size('s:' + id), p = placer.put('s:' + id, s, lw, lh, besideShip(s, x.v.scale / x.v.pos.distanceTo(cam.position) * k, lw, lh, left + 16));
+  } else for (const [id, x] of stage.across(cam)) if (x.on) { const f = fleet.find(s => s.id === id)!, s = at(x.pos), [lw, lh] = labels.size('s:' + id), p = placer.put('s:' + id, s, lw, lh, besideShip(s, x.v.scale / x.pos.distanceTo(cam.position) * k, lw, lh, left + 16), [...stage.shown].filter(([o]) => o !== id).map(([, o]) => at(o.pos)));
     labels.put('s:' + id, p[0], p[1], .95, () => [h('b', null, f.name), panels.tag(TASKS.find(t => t.id === id)!.status)], () => go('ship:' + id), undefined, 'ship'); }
   labels.end();
 }
@@ -156,7 +159,7 @@ const ray = new THREE.Raycaster(), aim = (x: number, y: number) => ray.setFromCa
 const tipFor = (t: { x: number; y: number; text: string } | null) => { tip.hidden = !t; if (t) { tip.replaceChildren(h('b', null, t.text)); tip.style.transform = `translate(${Math.min(innerWidth - tip.offsetWidth - 12, t.x + 18)}px,${Math.min(innerHeight - tip.offsetHeight - 12, t.y + 18)}px)`; } };
 function pick(x: number, y: number): string | null {
   if (where === 'chart') { const c = chart.pick(x, y, e.camera, innerWidth, innerHeight); return c ? c.kind === 'station' ? 'centre' : `${c.kind}:${c.id}` : null; }
-  let best = 1, hit: string | null = null; for (const [id, own] of crafts) { const c = stage.at(id, own), p = c.pos.clone().project(e.camera); if (p.z > 1 || p.z < 0) continue; const r = Math.max(14, 1.3 * c.scale / c.pos.distanceTo(e.camera.position) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360)), d = Math.hypot((p.x * .5 + .5) * innerWidth - x, (-p.y * .5 + .5) * innerHeight - y) / r; if (d < best) { best = d; hit = 'ship:' + id; } } if (hit) return hit;
+  let best = 1, hit: string | null = null; for (const [id, own] of crafts) { const c = stage.at(id, own), p = c.pos.clone().project(e.camera); if (c.solid < .5) continue; if (p.z > 1 || p.z < 0) continue; const r = Math.max(14, 1.3 * c.scale / c.pos.distanceTo(e.camera.position) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360)), d = Math.hypot((p.x * .5 + .5) * innerWidth - x, (-p.y * .5 + .5) * innerHeight - y) / r; if (d < best) { best = d; hit = 'ship:' + id; } } if (hit) return hit;
   aim(x, y); const local = ray.ray.clone().applyMatrix4(station.group.matrixWorld.clone().invert());
   for (const [ring, width, id] of [[HEAD_RING, 1.9, BOARDS[1].id], [RING, 3.4, BOARDS[0].id]] as const) { const t = (ring.z - local.origin.z) / local.direction.z; if (t > 0) { const p = local.at(t, V()); if (Math.abs(Math.hypot(p.x, p.y) - ring.R) < width) return 'board:' + id; } }
   if (local.distanceSqToSegment(V(0, 0, -45), V(0, 0, 45)) < 7) return 'centre'; for (const [id, p] of worlds) if (ray.ray.intersectsSphere(new THREE.Sphere(p.group.position, Math.max(p.spec.radius, p.group.position.distanceTo(e.camera.position) * .012)))) return 'planet:' + id; return null;
@@ -180,7 +183,7 @@ addEventListener('keydown', ev => {
 addEventListener('hashchange', () => { const v = decodeURIComponent(location.hash.slice(1)) || 'chart'; if (v !== view) go(v); });
 
 // ------------------------------------------------------------------ the loop: the frame rate comes first
-let scale = +(q.get('scale') ?? (devicePixelRatio >= 1.75 ? .85 : 1)), slow = 0, shift = 0, last = performance.now(); const t0 = last;
+let scale = +(q.get('scale') ?? (devicePixelRatio >= 1.75 ? .85 : 1)), slow = 0, shift = 0, shiftTo = 0, last = performance.now(); const t0 = last;
 const size = () => { e.size(innerWidth, innerHeight, Math.min(2, devicePixelRatio), scale); inkU.uRes.value.set(Math.round(innerWidth * e.px), Math.round(innerHeight * e.px)); inkU.uPx.value = e.px; }; let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = window.setTimeout(size, 60); });
 function pace(dt: number) { if (q.has('scale') || queue.some(j => j.size === 512) || document.hidden) return; slow = dt > .0205 ? slow + 1 : Math.max(0, slow - .25); if (slow > 45 && scale > .55) { scale = Math.max(.5, scale - .1); slow = 0; size(); } }
 function frame(ms: number) {
@@ -190,7 +193,7 @@ function frame(ms: number) {
   if (dive && now >= dive.until && where === 'chart') { const to = dive.to, p = across(focus, rig.cur, false); dive = null; place('space'); appear = reduced.matches ? 1 : 0; placeAtWorlds(); rig.cut(() => p, now, 1 / anchor(focus).k); rig.go(shotOf(to), now, ['ship', 'board'].includes(split(to)[0]) ? undefined : .01); chart.hover = null; labels.clear(); }
   if (rise && now >= rise && where === 'space') { rise = 0; const p = across(focus, rig.cur, true); place('chart'); paper = 0; rig.cut(() => p, now, anchor(focus).k); rig.go(chartShot, now, 2.7); focus = 'centre'; labels.clear(); }
   // The panel takes part of the window, so the subject moves over to the middle of what is left.
-  const to = panel && innerWidth > 820 ? (panel.classList.contains('deck') ? -1 : 1) * (panel.offsetWidth + 24) / 2 : 0; shift = reduced.matches ? to : shift + (to - shift) * (1 - Math.exp(-dt * 4)); if (Math.abs(shift) > .5) e.camera.setViewOffset(innerWidth, innerHeight, shift, 0, innerWidth, innerHeight); else if (e.camera.view) e.camera.clearViewOffset();
+  const to = panel && innerWidth > 820 ? (panel.classList.contains('deck') ? -1 : 1) * (panel.offsetWidth + 24) / 2 : 0; shiftTo = to; shift = reduced.matches ? to : shift + (to - shift) * (1 - Math.exp(-dt * 4)); if (Math.abs(shift) > .5) e.camera.setViewOffset(innerWidth, innerHeight, shift, 0, innerWidth, innerHeight); else if (e.camera.view) e.camera.clearViewOffset();
   station.update(reduced.matches ? 0 : now); rig.update(now, dt, e.camera); inkU.uTime.value = now;
   if (where === 'chart') { const w = dive ? 0 : 1; paper = reduced.matches ? w : Math.max(0, Math.min(1, paper + (w ? dt / 1.5 : -dt / 1.6))); const k = paper * paper * (3 - 2 * paper); chart.ink = chart.paperK = k; sky.set((1 - k) * rig.cur.stars, e.px); sky.sun.visible = k < .4; chart.words = labels.boxes(); chart.update(now, dt, e.camera, innerWidth, innerHeight); chart.shadow(e.renderer); }
   else {
@@ -199,7 +202,7 @@ function frame(ms: number) {
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
     // Ships in the circle are drawn larger from afar, so they can be read from the overview.
     for (const [id, c] of crafts) { const x = home.includes(id) && view !== 'ship:' + id ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
-    setStage(); stage.update(now, dt, reduced.matches); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); const c = split(view)[0] === 'ship' ? crafts.get(split(view)[1]) : null; if (c && c.pos.length() > 90) { light.center.copy(c.pos); light.radius = 14; } else if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
+    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); const c = split(view)[0] === 'ship' ? crafts.get(split(view)[1]) : null; if (c && c.pos.length() > 90) { light.center.copy(c.pos); light.radius = 14; } else if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
     (station.dust.material as THREE.ShaderMaterial).uniforms.px.value = e.px; casters.updateMatrixWorld(); light.render(e.renderer, casters);
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();

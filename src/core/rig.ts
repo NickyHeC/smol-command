@@ -22,6 +22,8 @@ export class Rig {
   pan = new THREE.Vector3(); private panTo = new THREE.Vector3(); get panned() { return this.panTo.lengthSq() > 1; }
   slide(d: THREE.Vector3, max: number, hold: boolean) { this.panTo.add(d).setY(0).clampLength(0, max); if (hold || this.reduced) this.pan.copy(this.panTo); }
   get moving() { return !!this.from; }
+  /** A hand on the view, or the glide after it. */
+  get stirred() { const v = this.vel; return Math.abs(v.az) + Math.abs(v.el) + Math.abs(v.zoom) > .002 || this.pan.distanceToSquared(this.panTo) > .02; }
   drag(dx: number, dy: number) { this.vel.az -= dx * .0034; this.vel.el += dy * .0026; }
   zoom(d: number) { this.vel.zoom += d; }
   update(now: number, dt: number, cam: THREE.PerspectiveCamera) {

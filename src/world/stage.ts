@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { ShipVisual } from '../gfx/ship.ts';
 
-/** A ship that belongs in front of a world. `away` is one that really is out there, so it comes up from its own place. */
-export interface Guest { id: string; craft: ShipVisual; away: boolean; adrift?: boolean; running?: boolean }
+/** A ship that belongs in front of a world. */
+export interface Guest { id: string; craft: ShipVisual; adrift?: boolean; running?: boolean }
 interface Entry { v: ShipVisual; k: number; pos: THREE.Vector3; quat: THREE.Quaternion; size: number; guest: Guest; on: boolean }
 export const MOST = 15;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), wave = (n: number, k: number) => Math.sin(n * 12.9898 + k * 78.233);
@@ -29,21 +29,26 @@ export class Stage {
     for (const e of this.shown.values()) e.on = false; this.center.copy(world.p).addScaledVector(eye, z * r).addScaledVector(right, mid * k); this.radius = 1.3 * k;
     list.forEach((g, i) => {
       const s = spots[i], pos = world.p.clone().addScaledVector(eye, z * r + s.along * .22 * k).addScaledVector(right, (s.x - mx) * k).addScaledVector(up, (s.y - my) * k), quat = level.clone(); if (g.adrift) quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.16, -.30, -.55)));
-      const had = this.shown.get(g.id); this.shown.set(g.id, { v: had?.v ?? { ...g.craft, pos: g.craft.pos.clone(), quat: g.craft.quat.clone() }, k: had?.k ?? 0, pos, quat, size, guest: g, on: true });
+      const had = this.shown.get(g.id); this.shown.set(g.id, { v: had?.v ?? { ...g.craft, pos: g.craft.pos.clone(), quat: g.craft.quat.clone() }, k: 0, pos, quat, size, guest: g, on: true });
     });
   }
-  /** Nobody is looked at now: each goes back to its own place and size. */
+  /** Nobody is looked at now. */
   clear() { this.key = ''; for (const e of this.shown.values()) e.on = false; }
+  /** Its places are set, and nothing is to be seen there yet. */
+  get waiting() { return [...this.shown.values()].some(e => e.on && e.k <= 0); }
+  /** Where a ship stands, without its slow bobbing. */
+  spot(id: string) { return this.shown.get(id)?.pos; }
   get active() { return this.shown.size > 0; }
-  update(t: number, dt: number, still: boolean) {
+  /** They appear where they belong once the view is at `rest`, and are gone before it gets going again: none flies in or grows. */
+  update(t: number, dt: number, still: boolean, rest: boolean) {
     for (const [id, e] of this.shown) {
-      e.k = still ? +e.on : Math.max(0, Math.min(1, e.k + (e.on ? dt / 1.5 : -dt / .8))); if (!e.on && e.k <= 0) { this.shown.delete(id); continue; }
-      const c = e.guest.craft, k = e.k * e.k * (3 - 2 * e.k), v = e.v, s = c.seed; Object.assign(v, { cls: c.cls, lights: c.lights, engine: c.engine, solid: c.solid, beacon: c.beacon, visible: c.visible });
-      v.pos.copy(e.guest.away ? c.pos : e.pos).lerp(e.pos, k); if (!still) v.pos.y += Math.sin(t * .35 + s) * .035 * e.size * k; v.quat.copy(e.guest.away ? c.quat : e.quat).slerp(e.quat, k); if (e.guest.running) v.engine += ((still ? .8 : .8 + .06 * Math.sin(t * 7 + s)) - v.engine) * k; v.scale = c.scale * (e.guest.away ? 1 : k) * (1 - k) + e.size * k;
+      e.k = still ? +e.on : Math.max(0, Math.min(1, e.k + (!e.on ? -dt / .25 : rest ? dt / .5 : 0))); if (!e.on && e.k <= 0) { this.shown.delete(id); continue; }
+      const c = e.guest.craft, v = e.v, s = c.seed, run = e.guest.running; Object.assign(v, { cls: c.cls, lights: c.lights, engine: run ? still ? .8 : .8 + .06 * Math.sin(t * 7 + s) : c.engine, solid: e.k * e.k * (3 - 2 * e.k), beacon: e.k < 1 ? [0, 0, 0] : c.beacon, visible: c.visible, scale: e.size });
+      v.quat.copy(e.quat); v.pos.copy(e.pos); if (!still) v.pos.y += Math.sin(t * .35 + s) * .035 * e.size;
     }
   }
   /** What words have to keep clear of: nose, middle and tail of every ship, on the screen. */
-  dots(where: (p: THREE.Vector3) => { x: number; y: number; z: number }, cam: THREE.Camera, px: number) { const F = V(); return [...this.shown.values()].flatMap(({ v }) => { F.set(0, 0, 1).applyQuaternion(v.quat); const f = v.scale / v.pos.distanceTo(cam.position) * px; return ([[.6, .10], [.1, .26], [-.45, .42]] as const).map(([z, r]): [number, number, number] => { const s = where(v.pos.clone().addScaledVector(F, z * v.scale)); return [s.x, s.y, r * f]; }); }); }
+  dots(where: (p: THREE.Vector3) => { x: number; y: number; z: number }, cam: THREE.Camera, px: number) { const F = V(); return [...this.shown.values()].flatMap(({ v, pos }) => { F.set(0, 0, 1).applyQuaternion(v.quat); const f = v.scale / pos.distanceTo(cam.position) * px; return ([[.6, .10], [.1, .26], [-.45, .42]] as const).map(([z, r]): [number, number, number] => { const s = where(pos.clone().addScaledVector(F, z * v.scale)); return [s.x, s.y, r * f]; }); }); }
   /** From left to right on the screen, which is the order names are placed in: those at the edge have the fewest spots. */
   across(cam: THREE.Camera) { const X = V().setFromMatrixColumn(cam.matrixWorld, 0); return [...this.shown].sort((a, b) => a[1].pos.dot(X) - b[1].pos.dot(X)); }
   /** The ship as it is drawn now. */ at<T extends ShipVisual>(id: string, c: T): ShipVisual { return this.shown.get(id)?.v ?? c; }

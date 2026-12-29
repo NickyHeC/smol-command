@@ -4,6 +4,8 @@ interface L { w?: number; h?: number; x?: number; y?: number; el: HTMLElement; s
 /** Words that belong to a place in the picture. Built once, then only moved, so the browser never lays the page out again. */
 export class Labels {
   el = h('div', { id: 'labels' }); private m = new Map<string, L>(); private v = new THREE.Vector3();
+  /** Shows them all, from 0 to 1. At 0 they cannot be pressed or reached. */
+  fade(a: number) { const o = a.toFixed(2); if (this.el.style.opacity !== o) { this.el.style.opacity = o; this.el.inert = a <= 0; } }
   /** A part of the window something else is using. */ hole: DOMRect | null = null; private l = 0; private r = 1e9;
   /** Words never slide under a panel: only the strip between these two is used. */
   begin(l = 0, r = innerWidth) { this.l = l; this.r = r; for (const l of this.m.values()) l.seen = false; }
@@ -11,7 +13,8 @@ export class Labels {
   /** Where the words are now: left, top, right, bottom. */
   boxes() { const o: number[][] = []; for (const [id, l] of this.m) if (/^(w:|st$)/.test(id) && l.el.style.visibility !== 'hidden' && l.x !== undefined) { l.h ||= l.el.offsetHeight; o.push([l.x, l.y!, l.x + (l.w ?? 0), l.y! + l.h]); } return o; }
   /** How large the words are, once they have been drawn. */
-  size(id: string): [number, number] { const l = this.m.get(id); if (!l) return [150, 60]; l.w ||= l.el.offsetWidth; l.h ||= l.el.offsetHeight; return [l.w || 150, l.h || 60]; }
+  private sizes = new Map<string, [number, number]>();
+  size(id: string): [number, number] { const l = this.m.get(id); if (!l) return this.sizes.get(id) ?? [150, 60]; l.w ||= l.el.offsetWidth; l.h ||= l.el.offsetHeight; const s: [number, number] = [l.w || 150, l.h || 60]; this.sizes.set(id, s); return s; }
   width(id: string) { return this.m.get(id)?.w ?? 0; }
   put(id: string, x: number, y: number, a: number, kids: () => Kids, go?: () => void, hover?: (on: boolean) => void, cls = '') {
     if (y < 8 || y > innerHeight - 24) a = 0; // off the picture is out of the keyboard's way too
