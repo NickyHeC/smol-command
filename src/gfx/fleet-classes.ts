@@ -1,4 +1,4 @@
-import { Kit, MAT } from './kit.ts'; const { hull, dark, foil, radiator, windows, lamp, bare, paint, nozzle, glass } = MAT;
+import { Kit, MAT } from './kit.ts'; const { hull, dark, foil, windows, lamp, bare, nozzle, glass } = MAT;
 /**
  * One family, five ships. Everything starts from the same swept arrowhead; only the outline changes, never the finish.
  * Units: 1 is about 25 m, nose toward +z.

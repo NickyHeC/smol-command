@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import type { PlanetId } from '../types.ts';
 import { NOISE } from './noise.ts';
-type RepoId = string;
 
 /**
  * Each world is baked once on the GPU into cubemaps.
@@ -28,9 +28,9 @@ float craters(vec3 p,float f,float density,inout float e){
   } return h;
 }`;
 
-export const RECIPES: Record<RepoId, Recipe> = {
-  // The engine everything runs on: a young world whose crust splits along branching rifts.
-  smolvm: { seed: 3, bump: 1.5, relief: /* glsl */ `
+export const RECIPES: Record<PlanetId, Recipe> = {
+  // Open Source: a young world whose crust splits along branching rifts, the way a project forks.
+  open: { seed: 3, bump: 1.5, relief: /* glsl */ `
     vec3 w=p+warp3(p,1.4,5)*.42; float cont=fbm(w*1.15,7,.52);
     float mt=ridged(w*2.6,9,.52); float fine=fbm(p*19.0,6,.55);
     vec3 q=p+warp3(p,2.1,6)*.22+warp3(p,9.0,4)*.03;
@@ -55,8 +55,8 @@ export const RECIPES: Record<RepoId, Recipe> = {
     clouds: /* glsl */ `
     vec3 w=p+warp3(p,1.8,3)*.16+warp3(p,8.0,4)*.03; float a=fbm(vec3(w.x,w.y*2.4,w.z)*2.4,9,.57); float c=smoothstep(.16,.66,a); return vec2(c*.42,smoothstep(.05,.8,fbm(w*vec3(3.,10.,3.),6,.58))*.12);` },
 
-  // The hosted service: nothing but weather. A giant whose bands are advected through jets and storms.
-  giant: { seed: 11, bump: 0.0, relief: /* glsl */ `
+  // Cloud Infra: nothing but weather. A giant whose bands are advected through jets and storms.
+  cloud: { seed: 11, bump: 0.0, relief: /* glsl */ `
     vec3 q=p; float lat=asin(clamp(p.y,-1.,1.)); float shear=0.0;
     for(int i=0;i<46;i++){
       float y=asin(clamp(q.y,-1.,1.)); float jet=sin(y*17.0+.6)*.62+sin(y*31.0+2.1)*.33+sin(y*7.3)*.25; float edge=abs(cos(y*17.0+.6));
@@ -80,8 +80,8 @@ export const RECIPES: Record<RepoId, Recipe> = {
     vec3 s0=vec3(cos(-.36)*cos(3.77),sin(-.36),cos(-.36)*sin(3.77)); vec3 dd=p-s0; dd.y*=1.55; float d=length(dd)/.20; c=mix(c,mix(vec3(.44,.185,.095),vec3(.62,.36,.22),sat(fil+.5)),exp(-d*d*1.5)*.85); 
     c*=.86+.24*det+.10*fil; albedo=c; gloss=0.0;` },
 
-  // The public face: the inhabited world, lights on at night.
-  living: { seed: 23, bump: 1.0, relief: /* glsl */ `
+  // Website: the inhabited world, lights on at night.
+  website: { seed: 23, bump: 1.0, relief: /* glsl */ `
     vec3 w=p+warp3(p,1.1,6)*.50; float cont=fbm(w*1.25,9,.54)+.10*fbm(p*7.0,5,.5)-.04;
     float mt=ridged(p*3.4+warp3(p,3.0,4)*.35,9,.53); float belt=smoothstep(.05,.55,fbm(p*1.7+60.0,3,.5)+.28);
     float land=smoothstep(-.004,.012,cont); float h=cont>0.0?cont*.45+mt*belt*.55*smoothstep(.0,.22,cont):cont*.35;
@@ -106,8 +106,8 @@ export const RECIPES: Record<RepoId, Recipe> = {
     float a=fbm(w*vec3(1.9,3.0,1.9),10,.585)+zone; float cu=fbm(q*46.0,4,.6); float puff=smoothstep(-.12,.5,a+.05)*smoothstep(-.15,.55,cu)*.45;
     float c=smoothstep(.09,.50,a+cu*.10); float ci=smoothstep(.05,.7,fbm(q*vec3(3.,10.,3.)+warp3(q,3.0,3)*.5,7,.55)+zone)*.26; return vec2(max(c,puff),ci);` },
 
-  // The CLI and SDKs: a small dry world, and one ring per language it speaks.
-  smol: { seed: 41, bump: 1.25, relief: /* glsl */ `
+  // CLI and SDK: a small dry world, and one ring per language it speaks.
+  cli: { seed: 41, bump: 1.25, relief: /* glsl */ `
     vec3 w=p+warp3(p,1.7,5)*.33; float b=fbm(w*1.6,8,.52); float mesa=b+.0; float t=fbm(p*3.2+6.0,6,.5); float st=floor(b*9.0+t*1.4)/9.0; float fr=fract(b*9.0+t*1.4);
     mesa=mix(b,st+smoothstep(.72,1.0,fr)/9.0,.55); vec3 cq=p+warp3(p,2.6,6)*.20; vec3 g=cell(cq*1.7+2.0); vec3 g2=cell(cq*6.3+5.0); float cany=smoothstep(.055,.0,g.y-g.x)*smoothstep(-.1,.25,t+.1); float trib=smoothstep(.05,.0,g2.y-g2.x)*exp(-(g.y-g.x)*7.0)*smoothstep(-.1,.25,t+.1);
     float dune=sin(dot(p+warp3(p,7.0,4)*.05,vec3(70.,150.,40.))+t*9.0)*.5+.5; float dm=smoothstep(.0,-.30,b);
@@ -120,7 +120,7 @@ export const RECIPES: Record<RepoId, Recipe> = {
     clouds: /* glsl */ `
     vec3 w=p+curl(p*2.0,3)*.12; float a=fbm(w*vec3(2.0,5.0,2.0),8,.6); return vec2(smoothstep(.22,.85,a)*.30,smoothstep(.0,.8,fbm(w*vec3(3.,15.,3.),6,.62))*.13);` },
 
-  // The record: ice that keeps every year as a line.
+  // Docs: ice that keeps every year as a line.
   docs: { seed: 57, bump: .85, relief: /* glsl */ `
     vec3 q=p+warp3(p,1.5,5)*.10; float lines=0.0,wide=0.0; for(int i=0;i<22;i++){ vec3 r=hash33(vec3(i,5.,1.)); vec3 ax=normalize(r*2.0-1.0); float off=(hash13(vec3(i,9.,2.))-.5)*1.1; float d=abs(dot(q,ax)-off+fbm(p*5.0+float(i)*3.0,4,.5)*.018); float wd=mix(.0022,.0085,r.x*r.x); float l=exp(-pow(d/wd,2.0)); float dbl=exp(-pow((d-wd*2.6)/(wd*.8),2.0)); float gate=smoothstep(-.25,.2,fbm(p*2.0+float(i)*7.0,3,.5)); lines+=(l*.7+dbl)*gate; wide+=exp(-pow(d/(wd*6.0),2.0))*gate; }
     float ch=smoothstep(.12,.42,fbm(p*2.8+30.0,6,.55)); vec3 c=cell(p*18.0+warp3(p,8.0,3)*.7); float rubble=(c.y-c.x)*.5*ch; float e=0.0; float cr=craters(p,9.0,.10,e)*.25; float roll=fbm(p*3.0,9,.5);
@@ -129,34 +129,6 @@ export const RECIPES: Record<RepoId, Recipe> = {
     float n1=fbm(p*3.0+1.0,7,.58), n2=fbm(p*26.0,5,.55); vec3 c=mix(vec3(.62,.70,.76),vec3(.82,.84,.84),sat(n1+.55)); c=mix(c,vec3(.36,.52,.62),smoothstep(.0,.55,fbm(p*5.0+70.0,6,.55))*.55);
     c=mix(c,vec3(.42,.285,.205),sat(m.y*.55+m.z*.16)); c=mix(c,vec3(.50,.42,.37),m.w*.42*sat(n2+.6)); c*=.90+.16*n2; emis=0.0; albedo=c; gloss=.10;` },
 
-  // The library underneath smolvm: a plain, hard, much-hit moon.
-  libkrun: { seed: 71, bump: 1.7, relief: /* glsl */ `
-    float e=0.0; float h=fbm(p*1.4,7,.52)*.30; float mare=smoothstep(.04,.30,fbm(p*1.2+40.0,5,.5)); h-=mare*.07; float k=1.0-mare*.75;
-    h+=craters(p,1.8,.45,e)*.62*k; h+=craters(p,4.3,.50,e)*.55*k; h+=craters(p,10.0,.55,e)*.5*mix(k,1.,.3); h+=craters(p,24.0,.55,e)*.42; h+=craters(p,57.0,.55,e)*.34; h+=fbm(p*60.0,4,.5)*.006; return vec4(h,mare,sat(e),0.0);`,
-    paint: /* glsl */ `
-    float n1=fbm(p*5.0,7,.56), n2=fbm(p*40.0,4,.5); vec3 c=mix(vec3(.150,.143,.135),vec3(.225,.213,.198),sat(n1+.5)); c=mix(c,vec3(.058,.056,.058),m.y*.85); c=mix(c,vec3(.38,.37,.355),sat(m.z)*.75); c*=.9+.2*n2; emis=0.0; albedo=c; gloss=0.0;` },
-
-  // The guest kernel: a bare iron core.
-  libkrunfw: { seed: 83, bump: 1.4, relief: /* glsl */ `
-    float e=0.0; vec3 w=p+warp3(p,2.0,5)*.2; float h=ridged(w*1.8,8,.5)*.20; h+=craters(p,2.6,.5,e)*.60; h+=craters(p,7.0,.5,e)*.5; h+=craters(p,19.0,.5,e)*.4; h+=craters(p,49.0,.5,e)*.3; float sheet=smoothstep(.02,.22,fbm(w*2.4+15.0,6,.5)); return vec4(h,sheet,sat(e),0.0);`,
-    paint: /* glsl */ `
-    float n1=fbm(p*4.0,7,.56), n2=fbm(p*45.0,4,.5); vec3 metal=mix(vec3(.30,.275,.25),vec3(.44,.41,.375),sat(n1+.5)); vec3 dust=mix(vec3(.115,.078,.056),vec3(.19,.115,.072),sat(n1+.5)); c0=mix(dust,metal,m.y); c0=mix(c0,vec3(.40,.37,.33),sat(m.z)*.5); c0*=.88+.24*n2; emis=0.0; albedo=c0; gloss=m.y*.42;` },
-
-  // The proving range: a throwaway rock with a target painted on it.
-  range: { seed: 131, bump: 1.5, relief: /* glsl */ `
-    float e=0.0; float h=fbm(p*1.1,7,.52)*.42; h+=craters(p,2.2,.4,e)*.5; h+=craters(p,6.0,.5,e)*.5; h+=craters(p,17.0,.5,e)*.4; h+=craters(p,41.0,.5,e)*.3; float a=acos(clamp(dot(p,normalize(vec3(.75,.35,.55))),-1.,1.)); float ring=step(a,.50)*step(.5,fract(a*8.0)); return vec4(h,ring,sat(e),0.0);`,
-    paint: /* glsl */ `
-    float n1=fbm(p*5.0,7,.56), n2=fbm(p*40.0,4,.5); vec3 c=mix(vec3(.20,.155,.11),vec3(.30,.24,.175),sat(n1+.5)); c=mix(c,vec3(.72,.70,.66),m.y*.8*smoothstep(-.35,.1,n2)); c*=.9+.2*n2; emis=0.0; albedo=c; gloss=0.0;` },
-
-  // Storage: a world that is all volume, one ocean with weather over it.
-  ocean: { seed: 97, bump: .5, relief: /* glsl */ `
-    vec3 w=p+warp3(p,1.3,5)*.35; float d=fbm(w*1.6,8,.5); float shelf=smoothstep(.30,.52,d+fbm(p*9.0,5,.5)*.12); float isl=smoothstep(.53,.60,d+fbm(p*14.0,6,.55)*.14); return vec4(isl*.12+d*.02,shelf,isl,0.0);`,
-    paint: /* glsl */ `
-    float n1=fbm(p*3.0+5.0,7,.56), n2=fbm(p*30.0,5,.55); vec3 deep=mix(vec3(.0035,.0145,.030),vec3(.0055,.026,.044),sat(n1+.5)); vec3 c=mix(deep,vec3(.020,.105,.112),m.y*.75); vec3 land=mix(vec3(.10,.095,.075),vec3(.055,.070,.040),sat(n2+.5)); float ice=smoothstep(.80,.85,abs(p.y)+n1*.10+n2*.03); c=mix(c,land,m.z); float cr=smoothstep(.02,.0,abs(cell(p*24.0+warp3(p,9.,3)).y-cell(p*24.0+warp3(p,9.,3)).x)); c=mix(c,vec3(.70,.76,.80)*(1.0-cr*.35),ice); emis=0.0; albedo=c; gloss=(1.0-m.z)*(1.0-ice);`,
-    clouds: /* glsl */ `
-    vec3 q=p; float eye=1.0; for(int k=0;k<11;k++){ vec3 r=hash33(vec3(k,4.,17.)); float la=(r.x>.5?1.:-1.)*mix(.18,.85,r.z); float lo=r.y*6.2832; if(k==0){la=.34;lo=1.15;} if(k==1){la=-.42;lo=2.5;} vec3 c=vec3(cos(la)*cos(lo),sin(la),cos(la)*sin(lo)); float R=k<2?.44:mix(.14,.30,fract(r.x*5.0)); float d=length(q-c)/R; q=rotAxis(c,(la>0.?-1.:1.)*(k<2?6.4:3.8)*exp(-d*2.3))*q; if(k<2) eye*=smoothstep(.018,.045,length(p-c)); }
-    vec3 w=q+warp3(q,3.0,6)*.20; float bias=.05; float st=0.0; for(int k=0;k<2;k++){ float la=k==0?.34:-.42, lo=k==0?1.15:2.5; vec3 c=vec3(cos(la)*cos(lo),sin(la),cos(la)*sin(lo)); st+=exp(-pow(length(p-c)/.21,2.0)); }
-    float a=fbm(w*vec3(2.0,3.4,2.0),10,.58)+bias+st*.34; float cu=fbm(q*50.0,4,.6); float c=smoothstep(.08,.50,a+cu*.09)*eye; float puff=smoothstep(-.1,.4,a)*smoothstep(-.1,.6,cu)*.35*eye; float ci=smoothstep(.0,.7,fbm(q*vec3(4.,12.,4.),7,.62)+st*.3)*.32; return vec2(max(c,puff),ci);` },
 };
 
 const FACE = /* glsl */ `
@@ -188,7 +160,7 @@ export function* bakePlanet(renderer: THREE.WebGLRenderer, id: keyof typeof RECI
       void main(){ vec3 p=faceDir(gl_FragCoord.xy); vec4 m=textureCube(tR,p); float h=m.x; vec3 e,t; basis(p,e,t); float s=1.6/uSize; vec2 g=vec2(textureCube(tR,p+e*s).x-textureCube(tR,p-e*s).x,textureCube(tR,p+t*s).x-textureCube(tR,p-t*s).x)/(2.0*s)*.022*uBump; float slope=sat(length(g)*1.6);
       vec3 albedo=vec3(0),c0=vec3(0); float gloss=0.0,emis=0.0; {${r.paint}} gl_FragColor=vec4(sqrt(sat(albedo)),sat(gloss)); }`), ground],
     [mk(`uniform samplerCube tR; uniform float uBump;
-      void main(){ vec3 p=faceDir(gl_FragCoord.xy); vec4 m=textureCube(tR,p); vec3 e,t; basis(p,e,t); float s=1.6/uSize; vec2 g=vec2(textureCube(tR,p+e*s).x-textureCube(tR,p-e*s).x,textureCube(tR,p+t*s).x-textureCube(tR,p-t*s).x)/(2.0*s)*.022*uBump; vec3 n=normalize(p-e*g.x-t*g.y); gl_FragColor=vec4(n*.5+.5,${id === 'smolvm' || id === 'living' ? 'sat(m.w*.5)' : '0.0'}); }`), shape],
+      void main(){ vec3 p=faceDir(gl_FragCoord.xy); vec4 m=textureCube(tR,p); vec3 e,t; basis(p,e,t); float s=1.6/uSize; vec2 g=vec2(textureCube(tR,p+e*s).x-textureCube(tR,p-e*s).x,textureCube(tR,p+t*s).x-textureCube(tR,p-t*s).x)/(2.0*s)*.022*uBump; vec3 n=normalize(p-e*g.x-t*g.y); gl_FragColor=vec4(n*.5+.5,${id === 'open' || id === 'website' ? 'sat(m.w*.5)' : '0.0'}); }`), shape],
     [mk(`uniform samplerCube tR; void main(){ vec3 p=faceDir(gl_FragCoord.xy); vec3 e,t; basis(p,e,t); float s=1.0/uSize; float h=0.0; for(int i=0;i<4;i++){ vec2 k=vec2(i%2==0?-.5:.5,i<2?-.5:.5)*s; h+=textureCube(tR,normalize(p+e*k.x+t*k.y)).x*.25; } gl_FragColor=vec4(h,0,0,1); }`), height],
   ];
   if (r.clouds && sky0 && sky) {
