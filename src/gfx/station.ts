@@ -15,10 +15,13 @@ export const PARK = 41.6, ROUND = 36;
 const near = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 let free: number[] | null = null; const bearings = () => { if (!free) { const head = Math.atan2(HEADING.z, HEADING.x), g = new THREE.Vector3(PARK, 0, HARBOUR).applyEuler(STAND), gate = Math.atan2(g.z, g.x), step = TAU / ROUND; const all = Array.from({ length: ROUND }, (_, k) => head + (k + .5) * step).filter(a => near(a, gate) > step * .9); const turn = (a: number) => ((a - .82) % TAU + TAU) % TAU; free = all.sort((a, b) => turn(a) - turn(b)); } return free; };
 /** How many places the first circle has. */
-export const places = () => bearings().length;
+export const places = () => quay().filter(p => !p.row).length;
+/** Bearings that would put a ship over the picture of the centre on the map as it opens, circle by circle. Measured there; nobody parks on them. */
+const OVER = [[14, 15, 16, 20, 21, 22, 24, 30, 31, 32], [13, 14, 15, 20, 23, 30], [12, 13, 22, 28, 29]];
+let spots: { a: number; row: number }[] | null = null; const quay = () => spots ??= [0, 1, 2, 3, 4].flatMap(row => bearings().map((a, k) => ({ a, row, k })).filter(p => !OVER[Math.min(row, 2)].includes(p.k)));
 /** Place number i, in world space. They fill from the front right, round the front and the far side of the spear, to the back. The spear passes between two places and the way in through the gates is kept clear. A second circle opens when the first is full. */
 export function berth(i: number): { pos: THREE.Vector3; dir: THREE.Vector3 } {
-  const f = bearings(), a = f[i % f.length], row = Math.floor(i / f.length), dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); return { pos: dir.clone().multiplyScalar(PARK + row * 5.6), dir };
+  const q = quay(), { a, row } = q[i % q.length], dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); return { pos: dir.clone().multiplyScalar(PARK + row * 5.6), dir };
 }
 const at = (k: Kit, a: number, f: () => void) => k.at([0, 0, 0], [0, 0, a], f);
 const loop = (k: Kit, q: number, z: number, n = 96) => { const p: V3[] = []; for (let i = 0; i < n; i++) p.push([Math.cos(i / n * TAU) * q, Math.sin(i / n * TAU) * q, z]); k.poly(p, true); };

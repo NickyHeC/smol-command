@@ -10,8 +10,9 @@ import { bakePlanet, type PlanetMaps } from './gfx/planet-bake.ts';
 import { Ships, type ShipVisual } from './gfx/ship.ts';
 import { Sky } from './gfx/sky.ts';
 import { berth, CROWN, HEAD_RING, RING, STAND, Station } from './gfx/station.ts';
+import { CLASSES } from './gfx/fleet-classes.ts';
 import { EVERY, step } from './day.ts';
-import { BOARDS, CENTRE, TASKS } from './tasks.ts';
+import { BOARDS, CENTRE, GREY, SPARE, TASKS } from './tasks.ts';
 import type { BoardId, Ship } from './types.ts';
 import { h } from './ui/dom.ts';
 import { Labels } from './ui/labels.ts';
@@ -28,6 +29,7 @@ const boot = h('div', { cls: 'boot', role: 'status' }, 'Opening the chart'); ui.
 
 // ------------------------------------------------------------------ the two places: the map, and space itself
 const HOURS: [string, number | null][] = [['Now', null], ['Morning', 8], ['Noon', 12], ['Dusk', 18.6], ['Night', 23.5]];
+let wereShown = false;
 let pinned: number | null = q.has('hour') ? +q.get('hour')! : null, now = 0;
 const e = new Engine(canvas), sun = V(); sunAt(pinned ?? hoursNow(), sun);
 const sky = new Sky(e.renderer, sun), space = new THREE.Scene(), casters = new THREE.Scene(), light = new HullLight(sun, 4096); light.uniforms.tEnv.value = sky.target.texture; light.radius = 62;
@@ -38,13 +40,17 @@ const chart = new Chart(sun, station, sky.target.texture);
 
 // ------------------------------------------------------------------ ships: every task that has started
 const fleet: Ship[] = [], home: string[] = [], crafts = new Map<string, ShipVisual>(), post = new Map<string, number>();
+/** Ships with nothing to do, parked round their planet. */
+const spare: Ship[] = SPARE.map(s => ({ ...s, name: `${CLASSES[s.kind].name}, parked`, state: 'idle' })), isSpare = new Set(spare.map(s => s.id)), shipOf = (id: string) => (isSpare.has(id) ? spare : fleet).find(s => s.id === id)!;
+spare.forEach((s, i) => crafts.set(s.id, { cls: s.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 0, engine: 0, solid: 0, seed: 100 + i, beacon: [0, 0, 0], visible: false }));
+const greys = spare.filter(s => s.planet === 'centre').map(s => s.id), atWorlds = spare.filter(s => s.planet !== 'centre'), inCircle = (id: string) => home.includes(id) || greys.includes(id);
 const facing = (dir: THREE.Vector3, up = V(0, 1, 0)) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, V(), up));
 /** Reads the tasks: which ships there are, how each one stands, and who has which place in the circle. A ship keeps its place for as long as it stays. */
 function muster() {
   fleet.splice(0, fleet.length, ...TASKS.flatMap(t => t.status === 'todo' ? [] : [{ id: t.id, name: t.title, planet: t.planet, state: STATE_OF[t.status], kind: t.ship }]));
   const is = (id: string, docked: boolean) => fleet.some(s => s.id === id && (s.state === 'docked') === docked);
-  home.forEach((id, i) => { if (!is(id, true)) home[i] = ''; }); for (const s of fleet) if (s.state === 'docked' && !home.includes(s.id)) { const free = home.indexOf(''); if (free < 0) home.push(s.id); else home[free] = s.id; }
-  for (const id of [...crafts.keys()]) if (!fleet.some(s => s.id === id)) crafts.delete(id); for (const id of [...post.keys()]) if (!is(id, false)) post.delete(id);
+  home.forEach((id, i) => { if (!is(id, true)) home[i] = ''; }); for (const s of fleet) if (s.state === 'docked' && !home.includes(s.id)) { let i = 0; while (GREY.includes(i) || home[i]) i++; while (home.length < i) home.push(''); home[i] = s.id; }
+  for (const id of [...crafts.keys()]) if (!isSpare.has(id) && !shipOf(id)) crafts.delete(id); for (const id of [...post.keys()]) if (!is(id, false)) post.delete(id);
   for (const s of fleet) {
     let c = crafts.get(s.id); if (!c) crafts.set(s.id, c = { cls: s.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 1, engine: 0, solid: 1, seed: TASKS.findIndex(t => t.id === s.id), beacon: [0, 0, 0], visible: true });
     c.engine = s.state === 'working' ? .7 : 0; c.lights = s.state === 'paused' ? 0 : 1;
@@ -52,6 +58,7 @@ function muster() {
     else if (!post.has(s.id)) { const used = fleet.filter(o => o.planet === s.planet && post.has(o.id)).map(o => post.get(o.id)); let n = 0; while (used.includes(n)) n++; post.set(s.id, n); }
   }
 }
+greys.forEach((id, i) => { const b = berth(GREY[i]), c = crafts.get(id)!; c.pos.copy(b.pos); c.quat.copy(facing(b.dir)); c.visible = true; c.solid = 1; });
 /** Ships at a world hold a place over its day side, a little apart from each other. */
 function placeAtWorlds() {
   for (const s of fleet) if (s.state !== 'docked') {
@@ -63,9 +70,9 @@ function placeAtWorlds() {
 let next = EVERY;
 function dayGoesOn() {
   next = now + EVERY; if (dive || rise || rig.moving || !step(split(view)[0] === 'ship' ? split(view)[1] : null)) return;
-  muster(); placeAtWorlds(); chart.sync(fleet, now); labels.clear(); placer.again(); refresh();
+  muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); labels.clear(); placer.again(); refresh();
 }
-chart.placeOf = id => home.indexOf(id);
+chart.placeOf = id => greys.includes(id) ? GREY[greys.indexOf(id)] : home.indexOf(id);
 
 // ------------------------------------------------------------------ where the camera stands
 const reduced = matchMedia('(prefers-reduced-motion: reduce)'), LIFT = 17;
@@ -94,10 +101,22 @@ function setStage() {
   const l = fleet.filter(s => s.planet === id).sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state));
   stage.set({ p: w.group.position, r: w.spec.radius, ring: w.spec.ring?.outer }, side, FAR * wide(), FAR * wide() * Math.tan(17 * Math.PI / 180) * (innerWidth - (panel && innerWidth > 820 ? panel.offsetWidth + 24 : 0)) / innerHeight, l.map(s => ({ id: s.id, craft: crafts.get(s.id)!, running: s.state === 'working', adrift: s.state === 'failed' })));
 }
+/** The parked ones lie in a circle round the planet, noses out, seen from a little above. */
+function parkRound(id: string) {
+  if (!sides.has(id)) planetShot(id); const w = worlds.get(id)!, eye = sides.get(id)!, right = V().crossVectors(V(0, 1, 0), eye).normalize(), up = V().crossVectors(eye, right), l = spare.filter(s => s.planet === id), lean = 1.4;
+  const back = up.clone().multiplyScalar(Math.sin(lean)).addScaledVector(eye, -Math.cos(lean)), top = V().crossVectors(back, right).negate(); if (top.dot(eye) < 0) top.negate();
+  l.forEach((s, i) => { const a = (i + .5) / l.length * Math.PI * 2, dir = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(back, Math.sin(a)), c = crafts.get(s.id)!; c.pos.copy(w.group.position).addScaledVector(dir, w.spec.radius * 1.18); c.quat.copy(facing(dir, top)); });
+}
+/** They are there once the view has come to rest, like the fleet, and large enough to see. */
+function updateSpare(dt: number, rest: boolean) {
+  const [k, id] = split(view); if (k === 'planet') parkRound(id);
+  for (const s of atWorlds) { const c = crafts.get(s.id)!, mine = view === 'ship:' + s.id, on = mine || (view === 'planet:' + s.planet && rest), want = mine ? 1 : worlds.get(s.planet)!.spec.radius * .062; c.solid = reduced.matches ? +on : Math.max(0, Math.min(1, c.solid + (on ? dt / .5 : -dt / .25))); if (on) c.scale = c.visible ? c.scale + (want - c.scale) * (1 - Math.exp(-dt * 7)) : want; c.visible = c.solid > 0; }
+}
 /** Beside a ship and a little ahead of it, on its sunlit side, with its world or the centre beyond. */
 function shipShot(id: string): Shot {
-  const c = crafts.get(id)!, s = fleet.find(x => x.id === id)!, fwd = V(0, 0, 1).applyQuaternion(c.quat), up = V(0, 1, 0).applyQuaternion(c.quat), side = V(1, 0, 0).applyQuaternion(c.quat); if (side.dot(sun) < 0) side.negate();
-  if (s.state === 'docked') return () => pose(c.pos.clone().addScaledVector(fwd, 4.6).addScaledVector(side, 3).addScaledVector(up, 1.9), c.pos.clone(), 40);
+  if (shipOf(id).state === 'idle' && !greys.includes(id)) parkRound(shipOf(id).planet);
+  const c = crafts.get(id)!, fwd = V(0, 0, 1).applyQuaternion(c.quat), up = V(0, 1, 0).applyQuaternion(c.quat), side = V(1, 0, 0).applyQuaternion(c.quat); if (side.dot(sun) < 0) side.negate();
+  if (inCircle(id)) return () => pose(c.pos.clone().addScaledVector(fwd, 4.6).addScaledVector(side, 3).addScaledVector(up, 1.9), c.pos.clone(), 40);
   return () => pose(c.pos.clone().addScaledVector(fwd, 3.2).addScaledVector(side, 3.4).addScaledVector(up, 1.5), c.pos.clone(), 38, up);
 }
 
@@ -106,7 +125,7 @@ type Kind = 'chart' | 'centre' | 'board' | 'planet' | 'ship';
 const split = (v: string) => { const i = v.indexOf(':'); return (i < 0 ? [v, ''] : [v.slice(0, i), v.slice(i + 1)]) as [Kind, string]; };
 const known = (v: string) => { const [k, id] = split(v); return k === 'chart' || k === 'centre' || (k === 'planet' && worlds.has(id)) || (k === 'ship' && crafts.has(id)) || (k === 'board' && BOARDS.some(b => b.id === id)); };
 const rig = new Rig(chartShot), sound = new Sound(), music = new Music(); let view = 'chart', where: 'chart' | 'space' = 'chart', focus = 'centre', dive: { to: string; until: number } | null = null, rise = 0, paper = 1, appear = 1;
-const focusOf = (v: string) => { const [k, id] = split(v); return k === 'planet' ? id : k === 'ship' && !home.includes(id) ? fleet.find(s => s.id === id)!.planet : 'centre'; };
+const focusOf = (v: string) => { const [k, id] = split(v); return k === 'planet' ? id : k === 'ship' && !inCircle(id) ? shipOf(id).planet : 'centre'; };
 const shotOf = (v: string): Shot => { const [k, id] = split(v); return k === 'chart' ? chartShot : k === 'planet' ? planetShot(id) : k === 'ship' ? shipShot(id) : k === 'board' ? boardShot : centreShot; };
 const outside = (f: string) => f === 'centre' ? centreShot : planetShot(f);
 const anchor = (id: string) => id === 'centre' ? { s: V(), c: V(), k: STATION_SCALE } : { s: worlds.get(id)!.group.position, c: chart.worlds.get(id)!.pos, k: chart.worlds.get(id)!.r / worlds.get(id)!.spec.radius };
@@ -121,8 +140,8 @@ function go(v: string) {
   else { dive = null; rig.go(shotOf(v), now); }
   if (was !== v) sound.whoosh(); if (!rise) focus = f; if (split(v)[0] === 'planet') want(split(v)[1]); show(); hud(); location.hash = v === 'chart' ? '' : v; canvas.setAttribute('aria-label', v === 'chart' ? 'Map of the system' : 'View of ' + nameOf(v));
 }
-const nameOf = (v: string) => { const [k, id] = split(v); return k === 'ship' ? fleet.find(s => s.id === id)!.name : k === 'board' ? panels.boardName(id as BoardId) : k === 'planet' ? panels.nameOf(id) : CENTRE; };
-const back = () => { const [k, id] = split(view); go(k === 'ship' ? home.includes(id) ? 'centre' : 'planet:' + focusOf(view) : k === 'board' ? 'centre' : 'chart'); };
+const nameOf = (v: string) => { const [k, id] = split(v); return k === 'ship' ? shipOf(id).name : k === 'board' ? panels.boardName(id as BoardId) : k === 'planet' ? panels.nameOf(id) : CENTRE; };
+const back = () => { const [k, id] = split(view); go(k === 'ship' ? inCircle(id) ? 'centre' : 'planet:' + focusOf(view) : k === 'board' ? 'centre' : 'chart'); };
 
 // ------------------------------------------------------------------ baking worlds, a little each frame
 const queue: { id: string; size: number; g?: Generator<number, PlanetMaps> }[] = WORLDS.map(w => ({ id: w.id, size: 512 }));
@@ -156,15 +175,15 @@ function drawLabels() {
   const cam = e.camera, W = innerWidth, H = innerHeight, deck = panel?.classList.contains('deck'), side = panel && !deck ? W - panel.offsetWidth - 30 : W, left = deck ? panel!.offsetWidth + 24 : 0; labels.begin(left, side); if (dive || rise) { restless = now; labels.fade(0); return labels.end(); } const at = labels.where(cam), k = H / 2 / Math.tan(cam.fov * Math.PI / 360);
   // Names wait until everything has come to rest, find their spots unseen, and then stay there.
   if (rig.moving || stage.waiting || Math.abs(shift - shiftTo) > .5 || (where === 'chart' && paper < 1)) restless = now; if (rig.stirred) stirred = now;
-  const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown);
+  const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown); if (shown > 0 && !wereShown) placer.clear(); /* a fresh look just before the names appear */ wereShown = shown > 0;
   // Words keep clear of every drawing and of each other.
   const now1 = where + view + W + H; if (now1 !== wordsIn) { wordsIn = now1; placer.clear(); }
-  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: stage.dots(at, cam, k) } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: home.filter(Boolean).map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
+  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - 52], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: [...stage.dots(at, cam, k), ...atWorlds.flatMap((s): [number, number, number][] => { const c = crafts.get(s.id)!; if (view !== 'planet:' + s.planet) return []; const q = at(c.pos); return [[q.x, q.y, .3 * worlds.get(s.planet)!.spec.radius * .062 / c.pos.distanceTo(cam.position) * k]]; })] } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: [...home.filter(Boolean), ...greys].map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
   const tag = (id: string, a: { x: number; y: number }, x: number, y: number, ...r: [() => HTMLElement[], () => void]) => { const [w, h] = labels.size(id), p = placer.put(id, a, w, h, around(x, y)); labels.put(id, p[0], p[1], 1, ...r); };
   if (where === 'chart') {
     const a = Math.max(0, (paper - .5) * 2), mid = at(V());
     for (const w of chart.worlds.values()) { const l = TASKS.filter(t => t.planet === w.id), out = l.filter(t => t.status === 'doing').length, you = l.filter(t => t.status === 'you').length, bad = l.filter(t => t.status === 'failed').length, s = at(w.pos), r = w.r / w.pos.distanceTo(cam.position) * k, R = r * Math.max(w.planet.spec.ring?.outer ?? 1, ((chart.edge.get(w.id) ?? w.r) + 2.5) / w.r), [lw, lh] = labels.size('w:' + w.id), p = placer.put('w:' + w.id, s, lw, lh, beside(s, R, r, lw, lh, mid));
-      labels.put('w:' + w.id, p[0], p[1], a, () => [h('b', null, panels.nameOf(w.id)), h('span', null, `${l.filter(t => t.status !== 'done').length} open`), out > 0 && h('span', { cls: 'out' }, `${out} under way`), you > 0 && h('span', { cls: 'need' }, `${you} needs you`), bad > 0 && h('span', { cls: 'bad' }, `${bad} failed`)] as never, () => go('planet:' + w.id), on => { if (!dive) chart.hover = on ? { kind: 'planet', id: w.id } : null; }); }
+      labels.put('w:' + w.id, p[0], p[1], a, () => [h('b', null, panels.nameOf(w.id)), h('span', null, `${l.filter(t => t.status !== 'done').length} open`), out > 0 && h('span', { cls: 'out' }, `${out} under way`), you > 0 && h('span', { cls: 'need' }, `${you} waiting`), bad > 0 && h('span', { cls: 'bad' }, `${bad} failed`)] as never, () => go('planet:' + w.id), on => { if (!dive) chart.hover = on ? { kind: 'planet', id: w.id } : null; }); }
     const s = mid, [sw, sh] = labels.size('st'), y0 = s.y + 120 * H / 900 / wide(), p = placer.put('st', s, sw, sh, Array.from({ length: 26 }, (_, i) => [0, -70, 70].map((x): [number, number] => [s.x - sw / 2 + x, y0 + i * 7])).flat());
     labels.put('st', p[0], p[1], a, () => [h('b', null, CENTRE), h('span', null, 'command centre')], () => go('centre'), on => { if (!dive) chart.hover = on ? { kind: 'station', id: 'station' } : null; });
     for (let i = 0; i < 24; i += 3) { const an = i / 12 * Math.PI - Math.PI, p = at(V(Math.sin(an) * (DIAL + 14), 0, Math.cos(an) * (DIAL + 14))); if (p.z < 1) labels.put('h' + i, p.x - 9, p.y - 9, a * .9, () => [String(i).padStart(2, '0')], undefined, undefined, 'hr'); } const m = at(chart.sunMark); labels.put('sun', m.x + 12, m.y - 9, a, () => ['sun'], undefined, undefined, 'sun');
@@ -182,7 +201,7 @@ const ray = new THREE.Raycaster(), aim = (x: number, y: number) => ray.setFromCa
 const tipFor = (t: { x: number; y: number; text: string } | null) => { tip.hidden = !t; if (t) { tip.replaceChildren(h('b', null, t.text)); tip.style.transform = `translate(${Math.min(innerWidth - tip.offsetWidth - 12, t.x + 18)}px,${Math.min(innerHeight - tip.offsetHeight - 12, t.y + 18)}px)`; } };
 function pick(x: number, y: number): string | null {
   if (where === 'chart') { const c = chart.pick(x, y, e.camera, innerWidth, innerHeight); return c ? c.kind === 'station' ? 'centre' : `${c.kind}:${c.id}` : null; }
-  let best = 1, hit: string | null = null; for (const [id, own] of crafts) { const c = stage.at(id, own), p = c.pos.clone().project(e.camera); if (c.solid < .5) continue; if (p.z > 1 || p.z < 0) continue; const r = Math.max(14, 1.3 * c.scale / c.pos.distanceTo(e.camera.position) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360)), d = Math.hypot((p.x * .5 + .5) * innerWidth - x, (-p.y * .5 + .5) * innerHeight - y) / r; if (d < best) { best = d; hit = 'ship:' + id; } } if (hit) return hit;
+  let best = 1, hit: string | null = null; for (const [id, own] of crafts) { const c = stage.at(id, own), p = c.pos.clone().project(e.camera); if (c.solid < .5 || !c.visible) continue; if (p.z > 1 || p.z < 0) continue; const r = Math.max(14, 1.3 * c.scale / c.pos.distanceTo(e.camera.position) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360)), d = Math.hypot((p.x * .5 + .5) * innerWidth - x, (-p.y * .5 + .5) * innerHeight - y) / r; if (d < best) { best = d; hit = 'ship:' + id; } } if (hit) return hit;
   aim(x, y); const local = ray.ray.clone().applyMatrix4(station.group.matrixWorld.clone().invert());
   for (const [ring, width, id] of [[HEAD_RING, 1.9, BOARDS[1].id], [RING, 3.4, BOARDS[0].id]] as const) { const t = (ring.z - local.origin.z) / local.direction.z; if (t > 0) { const p = local.at(t, V()); if (Math.abs(Math.hypot(p.x, p.y) - ring.R) < width) return 'board:' + id; } }
   if (local.distanceSqToSegment(V(0, 0, -45), V(0, 0, 45)) < 7) return 'centre'; for (const [id, p] of worlds) if (ray.ray.intersectsSphere(new THREE.Sphere(p.group.position, Math.max(p.spec.radius, p.group.position.distanceTo(e.camera.position) * .012)))) return 'planet:' + id; return null;
@@ -225,12 +244,13 @@ function frame(ms: number) {
     for (const [id, p] of worlds) { p.uniforms.uReveal.value = id === focus ? 1 : appear * appear * (3 - 2 * appear); p.update(now); p.small(p.spec.radius / p.group.position.distanceTo(eye) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360) * e.px < 260); }
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
     // Ships in the circle are drawn larger from afar, so they can be read from the overview.
-    for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = home.includes(id) && view !== 'ship:' + id ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
-    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); const c = split(view)[0] === 'ship' ? crafts.get(split(view)[1]) : null; if (c && c.pos.length() > 90) { light.center.copy(c.pos); light.radius = 14; } else if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
+    for (const [id, c] of crafts) if (!isSpare.has(id) || greys.includes(id)) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = inCircle(id) && view !== 'ship:' + id ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
+    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); updateSpare(dt, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); const c = split(view)[0] === 'ship' ? crafts.get(split(view)[1]) : null; if (c && c.pos.length() > 90) { light.center.copy(c.pos); light.radius = 14; } else if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
     (station.dust.material as THREE.ShaderMaterial).uniforms.px.value = e.px; casters.updateMatrixWorld(); light.render(e.renderer, casters);
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();
 }
 await sky.load().catch(() => console.warn('The sky maps could not be read, so the sky is black.'));
-size(); place('chart'); chart.hours = pinned ?? hoursNow(); muster(); placeAtWorlds(); chart.sync(fleet, now); hud(); boot.remove(); requestAnimationFrame(frame);
+{ const p = chartShot(0), c = chart.opening = new THREE.PerspectiveCamera(p.fov, 1440 / 860, .1, 5000); c.position.copy(p.pos).divideScalar(wide()); c.lookAt(p.look); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
+size(); place('chart'); chart.hours = pinned ?? hoursNow(); muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); hud(); boot.remove(); requestAnimationFrame(frame);
 const first = decodeURIComponent(location.hash.slice(1)); if (first && known(first)) go(first);

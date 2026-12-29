@@ -74,3 +74,10 @@ const list = (board: BoardId, rows: Row[]): Task[] => rows.map(([status, planet,
 export const TASKS: Task[] = [...list('coding', coding), ...list('growth', growth)];
 /** The planets with work going on now. The example day moves mostly there. */
 export const ACTIVE: PlanetId[] = ['api', 'website', 'mobile'];
+/** How many ships lie parked round each planet with nothing to do yet. They are grey, and belong to no task. */
+export const PARKED: Record<PlanetId, number> = { api: 9, website: 8, mobile: 6, cloud: 10, docs: 7, wiki: 6, cli: 8, open: 9 };
+const KINDS: ShipClass[] = ['arrow', 'dart', 'arrow', 'kite', 'hauler', 'arrow', 'fork', 'dart'];
+const parked = (planet: PlanetId | 'centre', n: number, p: number) => Array.from({ length: n }, (_, i) => ({ id: `parked-${planet}-${i + 1}`, planet, kind: KINDS[(i + p * 3) % KINDS.length] }));
+/** The places in the circle round the centre that grey ships have; the green ones, finished, fill the rest. */
+export const GREY = [2, 5, 9, 10, 12, 13, 15, 17, 18, 21];
+export const SPARE = [...(Object.keys(PARKED) as PlanetId[]).flatMap((planet, p) => parked(planet, PARKED[planet], p)), ...parked('centre', GREY.length, 1)];
