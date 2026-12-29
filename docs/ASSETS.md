@@ -37,3 +37,7 @@ The pictures in `public/planets/` are ours, painted by the code in `src/gfx/plan
 ## The GitHub mark
 
 The icon at the right end of the top bar is `mark-github` from GitHub's [Octicons](https://github.com/primer/octicons), MIT licence, in `src/ui/dom.ts`. It is GitHub's trademark and is used only to link to this project's page there.
+
+## The tab icon and the link picture
+
+`public/icon.svg` and `public/icon-180.png` are drawn for this project. `public/preview.jpg` is a picture of the example day, taken from the app.

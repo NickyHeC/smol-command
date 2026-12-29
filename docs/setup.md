@@ -89,7 +89,7 @@ What that service does is up to you: open an issue, start a workflow or start an
 
 ## 5. Put it somewhere
 
-`npm run build` writes the page to `dist/`, for any host that serves files from the root of a site. `VITE_FACTORY` is fixed at that moment. The build also copies `public/factory.json`, with your task titles in it, so put a build with your own data only behind a sign-in. Have your script write `factory.json` next to the built `index.html` to keep it current.
+`npm run build` writes the page to `dist/`, for any host that serves files from the root of a site. `VITE_FACTORY` is fixed at that moment. The build also copies `public/factory.json`, with your task titles in it, so put a build with your own data only behind a sign-in. Have your script write `factory.json` next to the built `index.html` to keep it current. The picture and words a shared link shows are in the head of `index.html`: put your own address, words and picture there.
 
 For a public page, build without `.env.local` and without `public/factory.json`: that is the example day, and holds nothing of yours.
 

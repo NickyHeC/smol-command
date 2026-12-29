@@ -2,6 +2,8 @@
 
 A space command centre for your projects, drawn in the browser. Each project is a planet, each task that has started is a ship, and two boards ride on the rings of the station in the middle.
 
+**[Try it at command.nickyhe.com](https://command.nickyhe.com)**, with an example day. Nothing to install.
+
 ![The map: a white line drawing of the station and eight planets on black](docs/pictures/map.jpg)
 
 Point at anything on the map and it turns from a drawing into the real thing. Press it and you fly there.
