@@ -16,6 +16,7 @@ export class Labels {
   /** How large the words are, once they have been drawn. */
   private sizes = new Map<string, [number, number]>();
   size(id: string): [number, number] { const l = this.m.get(id); if (!l) return this.sizes.get(id) ?? [150, 60]; l.w ||= l.el.offsetWidth; l.h ||= l.el.offsetHeight; const s: [number, number] = [l.w || 150, l.h || 60]; this.sizes.set(id, s); return s; }
+  /** The window changed size, and with it the words. */ measure() { for (const l of this.m.values()) l.w = l.h = undefined; this.sizes.clear(); }
   width(id: string) { return this.m.get(id)?.w ?? 0; }
   put(id: string, x: number, y: number, a: number, kids: () => Kids, go?: () => void, hover?: (on: boolean) => void, cls = '') {
     if (y < 8 || y + (this.m.get(id)?.h || 18) > innerHeight - this.low) a = 0; // off the picture is out of the keyboard's way too

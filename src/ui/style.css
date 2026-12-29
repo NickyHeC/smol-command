@@ -101,3 +101,4 @@ th{font-size:13px}td{border-bottom:0}tbody tr:nth-child(odd) td{background:#ffff
 .lab.ship b{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stuck{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:24px;text-align:center;background:#000;color:var(--text)}.stuck p{margin:0;max-width:52ch}.stuck .btn{margin-top:14px}
 .facts .st{white-space:normal}
+@media(max-width:620px){.onmap .low{isolation:isolate}.onmap .low::before{content:"";position:absolute;z-index:-1;inset:-30px -24px -16px;background:linear-gradient(#0000,#000 30px)}.onmap .lab b{font-size:14px}.onmap .lab span{font-size:12px}}

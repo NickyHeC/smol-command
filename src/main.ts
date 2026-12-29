@@ -99,7 +99,9 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)'), LIFT = 17;
 const pose = (pos: THREE.Vector3, look: THREE.Vector3, fov: number, up?: THREE.Vector3): Pose => ({ pos, look, fov, exposure: .125, stars: 1, up });
 /** A narrow window steps back so nothing is cut off. */
 const wide = () => Math.max(1, 1.55 / (innerWidth / innerHeight));
-const chartShot: Shot = () => pose(V(4, 182, 268 + LIFT).multiplyScalar(wide()), V(4, 0, -28 + LIFT), 37);
+/** Where the map is seen from. A tall, narrow window looks down on it more steeply, so the planets spread over its height. */
+const CHART_EYE = V(4, 182, 268 + LIFT), CHART_HIGH = V(4, 292, 150 + LIFT), chartEye = () => CHART_EYE.clone().lerp(CHART_HIGH, Math.max(0, Math.min(1, (wide() - 1.8) / 1.2)));
+const chartShot: Shot = () => pose(chartEye().multiplyScalar(wide()), V(4, 0, -28 + LIFT), 37);
 const centreShot: Shot = t => pose(V(27 + Math.sin(t * .02) * 1.5, 38, 96).multiplyScalar(wide()), V(8, 0, 3), 38);
 const boardShot: Shot = () => pose(station.local(V(-7, 8, CROWN + 11)), station.local(V(0, -1, -6)), 46);
 /** About sixty degrees off the sun, so day turns to night across the world, and where no other world stands behind it. */
@@ -223,14 +225,15 @@ function drawLabels() {
   if (rig.moving || stage.waiting || Math.abs(shift - shiftTo) > .5 || (where === 'chart' && paper < 1)) restless = now; if (rig.stirred) stirred = now;
   const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown); if (shown > 0 && !wereShown) placer.clear(); /* a fresh look just before the names appear */ wereShown = shown > 0;
   // Words keep clear of every drawing and of each other.
-  const now1 = where + scene() + W + H; if (now1 !== wordsIn) { wordsIn = now1; placer.clear(); }
+  const now1 = where + scene() + W + H + cam.aspect.toFixed(3); if (now1 !== wordsIn) { wordsIn = now1; labels.measure(); placer.clear(); restless = now; }
   placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - low], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: [...stage.dots(at, cam, k), ...atWorlds.flatMap((s): [number, number, number][] => { const c = crafts.get(s.id)!; if (scene() !== 'planet:' + s.planet) return []; const q = at(c.pos); return [[q.x, q.y, .3 * worlds.get(s.planet)!.spec.radius * .062 / c.pos.distanceTo(cam.position) * k]]; })] } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: [...home.filter(Boolean), ...greys].map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
   const tag = (id: string, a: { x: number; y: number }, x: number, y: number, ...r: [() => HTMLElement[], () => void]) => { const [w, h] = labels.size(id), p = placer.put(id, a, w, h, around(x, y)); labels.put(id, p[0], p[1], 1, ...r); };
   if (where === 'chart') {
-    const a = Math.max(0, (paper - .5) * 2), mid = at(V());
-    for (const w of chart.worlds.values()) { const l = TASKS.filter(t => t.planet === w.id), out = l.filter(t => t.status === 'doing').length, you = l.filter(t => t.status === 'you').length, bad = l.filter(t => t.status === 'failed').length, s = at(w.pos), r = w.r / w.pos.distanceTo(cam.position) * k, R = r * Math.max(w.planet.spec.ring?.outer ?? 1, ((chart.edge.get(w.id) ?? w.r) + 2.5) / w.r), [lw, lh] = labels.size('w:' + w.id), p = placer.put('w:' + w.id, s, lw, lh, beside(s, R, r, lw, lh, mid), [...chart.worlds.values()].filter(o => o !== w).map(o => at(o.pos)));
+    const a = Math.max(0, (paper - .5) * 2), all = [...chart.worlds.values()], mids = all.map(w => at(w.pos)), [sw, sh] = labels.size('st'), c = at(V()), y0 = c.y + 120 * H / 900 / wide();
+    const spots = placer.plan([...all.map((w, i) => { const s = mids[i], r = w.r / w.pos.distanceTo(cam.position) * k, R = r * Math.max(w.planet.spec.ring?.outer ?? 1, ((chart.edge.get(w.id) ?? w.r) + 2.5) / w.r), [lw, lh] = labels.size('w:' + w.id); return { id: 'w:' + w.id, a: s, r: R, w: lw, h: lh, spots: beside(s, R, r, lw, lh), others: [...mids.filter(o => o !== s), c] }; }), { id: 'st', a: c, r: y0 - c.y, w: sw, h: sh, spots: Array.from({ length: 26 }, (_, i) => [0, -35, 35, -70, 70].map((x): [number, number] => [c.x - sw / 2 + x, y0 + i * 7])).flat(), others: [] }]);
+    for (const [i, w] of all.entries()) { const l = TASKS.filter(t => t.planet === w.id), out = l.filter(t => t.status === 'doing').length, you = l.filter(t => t.status === 'you').length, bad = l.filter(t => t.status === 'failed').length, p = spots[i];
       labels.put('w:' + w.id, p[0], p[1], a, () => [h('b', null, panels.nameOf(w.id)), h('span', null, `${l.filter(t => t.status !== 'done').length} open`), out > 0 && h('span', { cls: 'out' }, `${out} under way`), you > 0 && h('span', { cls: 'need' }, `${you} waiting`), bad > 0 && h('span', { cls: 'bad' }, `${bad} failed`)] as never, () => go('planet:' + w.id), on => { if (!dive) chart.hover = on ? { kind: 'planet', id: w.id } : null; }); }
-    const s = mid, [sw, sh] = labels.size('st'), y0 = s.y + 120 * H / 900 / wide(), p = placer.put('st', s, sw, sh, Array.from({ length: 26 }, (_, i) => [0, -70, 70].map((x): [number, number] => [s.x - sw / 2 + x, y0 + i * 7])).flat());
+    const p = spots[all.length];
     labels.put('st', p[0], p[1], a, () => [h('b', null, CENTRE), h('span', null, 'command centre')], () => go('centre'), on => { if (!dive) chart.hover = on ? { kind: 'station', id: 'station' } : null; });
     for (let i = 0; i < 24; i += 3) { const an = i / 12 * Math.PI - Math.PI, p = at(V(Math.sin(an) * (DIAL + 14), 0, Math.cos(an) * (DIAL + 14))); if (p.z < 1 && placer.open(p.x - 12, p.y - 9, 28, 20)) labels.put('h' + i, p.x - 9, p.y - 9, a * .9, () => [String(i).padStart(2, '0')], undefined, undefined, 'hr'); } const m = at(chart.sunMark); labels.put('sun', m.x + 12, m.y - 9, a, () => ['sun'], undefined, undefined, 'sun');
   } else if (scene() === 'centre') {
@@ -305,7 +308,7 @@ function frame(ms: number) {
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();
 }
-{ const p = chartShot(0), c = chart.opening = new THREE.PerspectiveCamera(p.fov, 1440 / 860, .1, 5000); c.position.copy(p.pos).divideScalar(wide()); c.lookAt(p.look); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
+{ const p = chartShot(0), c = chart.opening = new THREE.PerspectiveCamera(p.fov, 1440 / 860, .1, 5000); c.position.copy(CHART_EYE); c.lookAt(p.look); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
 size(); place('chart'); chart.hours = pinned ?? hoursNow(); muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); hud(); badge(); list = await readList(); for (const id of worlds.keys()) if (list[id]) { const t = readHeight(e.renderer, id, list); heights.set(id, t); t.then(x => chart.setHeight(id, x.texture), () => { delete list[id]; }); }
 await Promise.all([e.ready(chart.inked(), chart.scene), e.finish()]); boot.remove(); last = performance.now(); requestAnimationFrame(frame);
 const first = decodeURIComponent(location.hash.slice(1)); if (first && known(first)) go(first);
