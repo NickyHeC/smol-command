@@ -277,25 +277,31 @@ function pace(dt: number) {
 }
 /** A slow spell makes the picture coarser. Coming back to the window is a fresh start. */
 const sharp = scale; document.addEventListener('visibilitychange', () => { if (document.hidden) return; slow = 0; if (scale !== sharp) { scale = sharp; size(); } });
+/** Ships in the circle are drawn larger from afar, so they can be read from the overview. */
+const swell = (c: ShipVisual, on: boolean, dist: number, dt: number) => { const x = on ? Math.max(0, Math.min(1, (dist - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); };
+/** On the way to the centre and back, the ships round it on the map are the ones round it in space. */
+function escort(dt: number) {
+  const on = dive && focusOf(dive.to) === 'centre'; chart.crewK = reduced.matches ? 0 : Math.max(0, Math.min(1, chart.crewK + (on ? dt : -dt) / 1.3)); if (!chart.crewK) return;
+  chart.crew = new Map([...crafts].filter(([id, c]) => inCircle(id) && c.visible)); for (const c of chart.crew.values()) swell(c, true, e.camera.position.distanceTo(V().copy(c.pos).multiplyScalar(STATION_SCALE)) / STATION_SCALE, dt);
+}
 function frame(ms: number) {
   requestAnimationFrame(frame); const dt = Math.min(.1, Math.max(0, ms - last) / 1000); if (ms > last) pace((ms - last) / 1000); last = ms; now = (ms - t0) / 1000; rig.reduced = chart.reduced = reduced.matches;
   chart.hours = (chart.hours + ((((pinned ?? hoursNow()) - chart.hours + 36) % 24) - 12) * (reduced.matches ? 1 : 1 - Math.exp(-dt * 1.6)) + 24) % 24; sunAt(chart.hours, sun); light.uniforms.uSun.value.copy(sun); chart.light.uniforms.uSun.value.copy(sun); sky.sun.position.copy(sun).multiplyScalar(40); sky.sun.lookAt(0, 0, 0);
   if (now > next && !document.hidden) dayGoesOn();
   bakeSome(where === 'chart' && !rig.moving ? 9 : 4);
-  if (dive && now >= dive.until && where === 'chart') { const to = dive.to; dive = null; place('space'); appear = reduced.matches ? 1 : 0; placeAtWorlds(); rig.over(shotOf(to), q => spotIn(focus, q, false), 1 / anchor(focus).k); chart.hover = null; labels.clear(); }
-  if (rise && now >= rise && where === 'space') { rise = 0; place('chart'); paper = 0; if (through) rig.over(chartShot, q => spotIn(focus, q, true), anchor(focus).k); else { const p = across(focus, rig.cur, true); rig.cut(() => p, now, anchor(focus).k); rig.go(chartShot, now, 2.7); } focus = 'centre'; labels.clear(); }
+  if (dive && now >= dive.until && where === 'chart') { const to = dive.to; dive = null; place('space'); appear = reduced.matches ? 1 : 0; placeAtWorlds(); if (focus === 'centre') { others = 1; for (const id of chart.crew.keys()) if (crafts.has(id)) crafts.get(id)!.solid = 1; } rig.over(shotOf(to), q => spotIn(focus, q, false), 1 / anchor(focus).k); chart.hover = null; labels.clear(); }
+  if (rise && now >= rise && where === 'space') { rise = 0; place('chart'); paper = 0; chart.crewK = focus === 'centre' ? 1 : 0; if (through) rig.over(chartShot, q => spotIn(focus, q, true), anchor(focus).k); else { const p = across(focus, rig.cur, true); rig.cut(() => p, now, anchor(focus).k); rig.go(chartShot, now, 2.7); } focus = 'centre'; labels.clear(); }
   // The panel takes part of the window, so the subject moves over to the middle of what is left.
   const to = panel && innerWidth > 820 ? (panel.classList.contains('deck') ? -1 : 1) * (panel.offsetWidth + 24) / 2 : 0; shiftTo = to; shift = reduced.matches ? to : shift + (to - shift) * (1 - Math.exp(-dt * 4)); if (Math.abs(shift) > .5) e.camera.setViewOffset(innerWidth, innerHeight, shift, 0, innerWidth, innerHeight); else if (e.camera.view) e.camera.clearViewOffset();
   // A ship that is selected may finish and fly home, or set out again: the view goes along.
   if (where === 'space' && !dive && !rise && scene() !== stood) { stood = scene(); focus = focusOf(view); rig.go(shotOf(view), now); }
   station.update(reduced.matches ? 0 : now); rig.update(now, dt, e.camera); inkU.uTime.value = now;
-  if (where === 'chart') { const w = dive ? 0 : 1; paper = reduced.matches ? w : Math.max(0, Math.min(1, paper + (w ? dt / 1.5 : -dt / 1.6))); const k = paper * paper * (3 - 2 * paper); chart.ink = chart.paperK = k; sky.set((1 - k) * rig.cur.stars, e.px); sky.sun.visible = k < .4; chart.words = labels.boxes(); chart.update(now, dt, e.camera, innerWidth, innerHeight); chart.shadow(e.renderer); }
+  if (where === 'chart') { const w = dive ? 0 : 1; paper = reduced.matches ? w : Math.max(0, Math.min(1, paper + (w ? dt / 1.5 : -dt / 1.6))); const k = paper * paper * (3 - 2 * paper); chart.ink = chart.paperK = k; sky.set((1 - k) * rig.cur.stars, e.px); sky.sun.visible = k < .4; chart.words = labels.boxes(); escort(dt); chart.update(now, dt, e.camera, innerWidth, innerHeight); chart.shadow(e.renderer); }
   else {
     sky.set(rig.cur.stars, e.px); sky.sun.visible = true; appear = Math.min(1, appear + dt / 1.4); const eye = e.camera.position;
     for (const [id, p] of worlds) { p.uniforms.uReveal.value = id === focus ? 1 : appear * appear * (3 - 2 * appear); p.update(now); p.small(p.spec.radius / p.group.position.distanceTo(eye) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360) * e.px < 260); }
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
-    // Ships in the circle are drawn larger from afar, so they can be read from the overview.
-    for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = inCircle(id) ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
+    for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); swell(c, inCircle(id), c.pos.distanceTo(eye), dt); }
     setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update(onShow(dt), eye, now, e.px); if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
     (station.dust.material as THREE.ShaderMaterial).uniforms.px.value = e.px; casters.updateMatrixWorld(); light.render(e.renderer, casters);
   }
