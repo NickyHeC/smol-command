@@ -298,7 +298,7 @@ function frame(ms: number) {
   station.update(reduced.matches ? 0 : now); rig.update(now, dt, e.camera); inkU.uTime.value = now;
   if (where === 'chart') { const w = dive ? 0 : 1; paper = reduced.matches ? w : Math.max(0, Math.min(1, paper + (w ? dt / 1.5 : -dt / 1.6))); const k = paper * paper * (3 - 2 * paper); chart.ink = chart.paperK = k; sky.set((1 - k) * rig.cur.stars, e.px); sky.sun.visible = k < .4; chart.words = labels.boxes(); escort(dt); chart.update(now, dt, e.camera, innerWidth, innerHeight); chart.shadow(e.renderer); }
   else {
-    sky.set(rig.cur.stars, e.px); sky.sun.visible = true; appear = Math.min(1, appear + dt / 1.4); const eye = e.camera.position;
+    sky.set(rig.cur.stars, e.px); sky.sun.visible = true; appear = Math.min(1, appear + dt / 1.4); station.lamps.value = Math.max(0, Math.min(1, station.lamps.value + (rise ? -dt : dt) / .9)); const eye = e.camera.position;
     for (const [id, p] of worlds) { p.uniforms.uReveal.value = id === focus ? 1 : appear * appear * (3 - 2 * appear); p.update(now); p.small(p.spec.radius / p.group.position.distanceTo(eye) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360) * e.px < 260); }
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
     for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); swell(c, inCircle(id), c.pos.distanceTo(eye), dt); }
