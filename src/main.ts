@@ -49,11 +49,11 @@ const chart = new Chart(sun, station, sky.target.texture);
 
 // ------------------------------------------------------------------ ships: every task that has started
 const fleet: Ship[] = [], home: string[] = [], crafts = new Map<string, ShipVisual>(), post = new Map<string, number>();
-/** Ships with nothing to do, parked round their planet. */
+/** Ships with nothing to do. Those at a planet are on the map only; those in the circle round the centre are in space too. */
 const spare: Ship[] = SPARE.map(s => ({ ...s, name: `${CLASSES[s.kind].name}, parked`, state: 'idle' })), isSpare = new Set(spare.map(s => s.id)), shipOf = (id: string) => (isSpare.has(id) ? spare : fleet).find(s => s.id === id)!;
 for (const p of PROJECTS) ribbonOf(p.id); // each its own stripe, in this order
-spare.forEach((s, i) => crafts.set(s.id, { cls: s.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: -1, engine: 0, solid: 0, seed: 100 + i, beacon: [0, 0, 0], visible: false }));
-const greys = spare.filter(s => s.planet === 'centre').map(s => s.id), atWorlds = spare.filter(s => s.planet !== 'centre'), inCircle = (id: string) => home.includes(id) || greys.includes(id);
+spare.forEach((s, i) => s.planet === 'centre' && crafts.set(s.id, { cls: s.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: -1, engine: 0, solid: 0, seed: 100 + i, beacon: [0, 0, 0], visible: false }));
+const greys = spare.filter(s => s.planet === 'centre').map(s => s.id), inCircle = (id: string) => home.includes(id) || greys.includes(id);
 const facing = (dir: THREE.Vector3, up = V(0, 1, 0)) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, V(), up));
 /** Reads the tasks: which ships there are, how each one stands, and who has which place in the circle. A ship keeps its place for as long as it stays. */
 function muster() {
@@ -123,17 +123,6 @@ function setStage() {
   const l = fleet.filter(s => s.planet === id).sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state));
   stage.set({ p: w.group.position, r: w.spec.radius, ring: w.spec.ring?.outer }, side, FAR * wide(), FAR * wide() * Math.tan(17 * Math.PI / 180) * (innerWidth - (panel && innerWidth > 820 ? panel.offsetWidth + 24 : 0)) / innerHeight, l.map(s => ({ id: s.id, craft: crafts.get(s.id)!, running: s.state === 'working', adrift: s.state === 'failed' })));
 }
-/** The parked ones lie in a circle round the planet, noses out, seen from a little above. */
-function parkRound(id: string) {
-  if (!sides.has(id)) planetShot(id); const w = worlds.get(id)!, eye = sides.get(id)!, right = V().crossVectors(V(0, 1, 0), eye).normalize(), up = V().crossVectors(eye, right), l = spare.filter(s => s.planet === id), lean = 1.4;
-  const back = up.clone().multiplyScalar(Math.sin(lean)).addScaledVector(eye, -Math.cos(lean)), top = V().crossVectors(back, right).negate(); if (top.dot(eye) < 0) top.negate();
-  l.forEach((s, i) => { const a = (i + .5) / l.length * Math.PI * 2, dir = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(back, Math.sin(a)), c = crafts.get(s.id)!; c.pos.copy(w.group.position).addScaledVector(dir, w.spec.radius * 1.18); c.quat.copy(facing(dir, top)); });
-}
-/** They are there once the view has come to rest, like the fleet, and large enough to see. */
-function updateSpare(dt: number, rest: boolean) {
-  const [k, id] = split(scene()); if (k === 'planet') parkRound(id);
-  for (const s of atWorlds) { const c = crafts.get(s.id)!, on = scene() === 'planet:' + s.planet && rest, want = worlds.get(s.planet)!.spec.radius * .062; c.solid = reduced.matches ? +on : Math.max(0, Math.min(1, c.solid + (on ? dt / .5 : -dt / .25))); if (on) c.scale = c.visible ? c.scale + (want - c.scale) * (1 - Math.exp(-dt * 7)) : want; c.visible = c.solid > 0; }
-}
 
 // ------------------------------------------------------------------ going from one view to another
 type Kind = 'chart' | 'centre' | 'board' | 'planet' | 'ship';
@@ -155,6 +144,7 @@ let stood = 'chart';
 /** Whether space is prepared; what was asked for before it was; and the words that say so. */
 let near = false, held = ''; const hold = h('div', { cls: 'toast', role: 'status' }, 'Getting the close view ready');
 function go(v: string) {
+  { const s = spare.find(s => 'ship:' + s.id === v); if (s && s.planet !== 'centre') v = 'planet:' + s.planet; } // a parked ship on the map leads to its planet
   if (!known(v)) return; if (v !== 'chart' && !near) { held = v; if (!hold.isConnected) ui.append(hold); return; } held = ''; hold.remove(); shutForm(); const was = view, before = scene(), [k, id] = split(v); kept = k === 'ship' && where === 'space' && !rise && before === 'planet:' + shipOf(id).planet ? id : ''; const f = focusOf(v); view = v; const still = where === 'space' && !rise && (before === scene(v) || (before.startsWith('board:') && v.startsWith('board:'))); if (!still) labels.clear(); tipFor(null); chart.hover = null; rise = 0; shutKey();
   if (v === 'chart') { dive = null; if (where === 'space') { focus = focusOf(was); const top = outside(focus), T = rig.reduced || top(now).pos.distanceTo(rig.cur.pos) < 2 ? .01 : 1.8; through = split(was)[0] === 'board' && !rig.reduced; if (through) { rig.go(t => across(focus, chartShot(t), false), now, 3.4); rise = now + 1.3; } else { rig.go(top, now, T); rise = now + T * .86; } } else rig.go(chartShot, now, 2.2); }
   else if (where === 'chart') { chart.hover = f === 'centre' ? { kind: 'station', id: f } : { kind: 'planet', id: f }; /* To Mission Control it is one flight, which goes on through the change of scene. */ const deck = k === 'board', end = deck ? boardShot : outside(f); dive = { to: v, until: now + (rig.reduced ? 0 : deck ? 1.75 : 2.3) }; rig.go(t => across(f, end(t), true), now, deck ? 3.4 : 2.4); }
@@ -226,7 +216,7 @@ function drawLabels() {
   const shown = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - restless - .25) / .3)); labels.fade(shown); if (shown > 0 && !wereShown) placer.clear(); /* a fresh look just before the names appear */ wereShown = shown > 0;
   // Words keep clear of every drawing and of each other.
   const now1 = where + scene() + W + H + cam.aspect.toFixed(3); if (now1 !== wordsIn) { wordsIn = now1; labels.measure(); placer.clear(); restless = now; }
-  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - low], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: [...stage.dots(at, cam, k), ...atWorlds.flatMap((s): [number, number, number][] => { const c = crafts.get(s.id)!; if (scene() !== 'planet:' + s.planet) return []; const q = at(c.pos); return [[q.x, q.y, .3 * worlds.get(s.planet)!.spec.radius * .062 / c.pos.distanceTo(cam.position) * k]]; })] } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: [...home.filter(Boolean), ...greys].map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
+  placer.begin(now, now - lastWords, reduced.matches || !shown, shown > 0 && now - stirred > .6, [left + 14, 62, side - 14, H - low], () => where === 'chart' ? chart.things(cam, W, H) : stage.active ? { shapes: [], dots: stage.dots(at, cam, k) } : { shapes: chart.hull(cam, W, H, STATION_SCALE), dots: [...home.filter(Boolean), ...greys].map(id => { const c = crafts.get(id)!, s = at(c.pos); return s.z < 1 ? [s.x, s.y, .9 * c.scale / c.pos.distanceTo(cam.position) * k] : [-999, -999, 0]; }) }); lastWords = now;
   const tag = (id: string, a: { x: number; y: number }, x: number, y: number, ...r: [() => HTMLElement[], () => void]) => { const [w, h] = labels.size(id), p = placer.put(id, a, w, h, around(x, y)); labels.put(id, p[0], p[1], 1, ...r); };
   if (where === 'chart') {
     const a = Math.max(0, (paper - .5) * 2), all = [...chart.worlds.values()], mids = all.map(w => at(w.pos)), [sw, sh] = labels.size('st'), c = at(V()), y0 = c.y + 120 * H / 900 / wide();
@@ -302,8 +292,8 @@ function frame(ms: number) {
     for (const [id, p] of worlds) { p.uniforms.uReveal.value = id === focus ? 1 : appear * appear * (3 - 2 * appear); p.update(now); p.small(p.spec.radius / p.group.position.distanceTo(eye) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360) * e.px < 260); }
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
     // Ships in the circle are drawn larger from afar, so they can be read from the overview.
-    for (const [id, c] of crafts) if (!isSpare.has(id) || greys.includes(id)) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = inCircle(id) ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
-    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); updateSpare(dt, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
+    for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = inCircle(id) ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
+    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
     (station.dust.material as THREE.ShaderMaterial).uniforms.px.value = e.px; casters.updateMatrixWorld(); light.render(e.renderer, casters);
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();
