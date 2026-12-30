@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Engine } from './core/engine.ts';
 import { Music } from './core/music.ts';
-import { Rig, type Pose, type Shot } from './core/rig.ts';
+import { IN_SPACE, ON_MAP, Rig, type Pose, type Shot } from './core/rig.ts';
 import { Sound } from './core/sound.ts';
 import { HullLight } from './gfx/hull.ts';
 import { inkU } from './gfx/ink.ts';
@@ -116,7 +116,7 @@ function planetShot(id: string): Shot {
     for (const [o, x] of worlds) { if (o === id) continue; const to = x.group.position.clone().sub(at), len = to.length(), gap = Math.acos(Math.max(-1, Math.min(1, -to.dot(d) / len))) - Math.asin(Math.min(1, x.spec.radius * (x.spec.ring?.outer ?? 1) / len)); if (gap < .5) v -= gap < .24 ? 1.1 : .25; }
     if (v > top) { top = v; best = d; }
   }
-  sides.set(id, best); return () => pose(p.clone().addScaledVector(best, r * FAR * wide()), p.clone(), 34);
+  sides.set(id, best); return () => ({ ...pose(p.clone().addScaledVector(best, r * FAR * wide()), p.clone(), 34), face: IN_SPACE });
 }
 /** Beside a planet, its ships fly in front of it as one fleet, large enough to point at. Those under way lead. */
 const RANK: Ship['state'][] = ['working', 'review', 'waiting', 'docked', 'paused', 'failed'];
@@ -141,7 +141,7 @@ const shotOf = (v: string): Shot => { const [k, id] = split(scene(v)); return k 
 const outside = (f: string) => f === 'centre' ? centreShot : planetShot(f);
 const anchor = (id: string) => id === 'centre' ? { s: V(), c: V(), k: STATION_SCALE } : { s: worlds.get(id)!.group.position, c: chart.worlds.get(id)!.pos, k: chart.worlds.get(id)!.r / worlds.get(id)!.spec.radius };
 /** The same picture seen from the other place: one world's position and size swapped for the other's, so the cut between them cannot be seen. */
-const spotIn = (id: string, v: THREE.Vector3, toChart: boolean) => { const a = anchor(id); return toChart ? v.clone().sub(a.s).multiplyScalar(a.k).add(a.c) : v.clone().sub(a.c).divideScalar(a.k).add(a.s); }, across = (id: string, p: Pose, toChart: boolean): Pose => ({ ...p, pos: spotIn(id, p.pos, toChart), look: spotIn(id, p.look, toChart) });
+const spotIn = (id: string, v: THREE.Vector3, toChart: boolean) => { const a = anchor(id); return toChart ? v.clone().sub(a.s).multiplyScalar(a.k).add(a.c) : v.clone().sub(a.c).divideScalar(a.k).add(a.s); }, across = (id: string, p: Pose, toChart: boolean): Pose => ({ ...p, pos: spotIn(id, p.pos, toChart), look: spotIn(id, p.look, toChart), face: p.face && (toChart ? ON_MAP : IN_SPACE) });
 const place = (w: typeof where) => { where = w; document.body.classList.toggle('onmap', w === 'chart'); e.scene = w === 'chart' ? chart.scene : space; e.scene.add(sky.group); };
 let stood = 'chart';
 /** Whether space is prepared; what was asked for before it was; and the words that say so. */
