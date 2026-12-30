@@ -47,11 +47,18 @@ export const SOURCES: Source[] = FEED ? sourcesOf(FEED) : [
   { id: 'calendar', name: 'Release calendar', what: 'What goes out when', ok: true, note: '', mins: 15 },
 ];
 
-/** Every coding task that is being built, read or has failed has a pull request. Some come from people outside. */
+/** Every coding task that is being built, read or has failed has a pull request. Some come from people outside, or from a machine that keeps things up to date. */
 export type Checks = 'pass' | 'fail' | 'pending';
 export interface Pull { id: string; number: number; title: string; planet: PlanetId; by: string; checks: Checks; status: Status; since: number; task: Task | null }
 const born = Date.now(), OUTSIDE: [number, PlanetId, string, string, Checks, number][] = [
   [388, 'open', 'Add a Portuguese translation', 'a contributor', 'pass', 300], [391, 'cli', 'Fix a typing mistake in the help text', 'a contributor', 'pass', 210], [395, 'docs', 'Show how to use a proxy', 'a contributor', 'fail', 140],
+  [389, 'open', 'Explain how to run the tests', 'a contributor', 'pass', 1500], [390, 'open', 'Support older browsers', 'a contributor', 'fail', 820], [396, 'open', 'Say what the errors mean', 'a contributor', 'pending', 34],
+  [387, 'website', 'Update the build tools', 'the update helper', 'pass', 1300], [392, 'website', 'Smaller pictures on phones', 'a teammate', 'pass', 260],
+  [386, 'api', 'Update the web server', 'the update helper', 'pass', 1300], [393, 'api', 'Log slow requests', 'a teammate', 'pass', 400],
+  [384, 'cloud', 'Update the base image', 'the update helper', 'fail', 1290], [394, 'cloud', 'Label every machine', 'a teammate', 'pass', 180], [385, 'cloud', 'Rotate the logs weekly', 'a teammate', 'pass', 700],
+  [383, 'mobile', 'Update the camera library', 'the update helper', 'pass', 1280], [397, 'mobile', 'Larger buttons on tablets', 'a teammate', 'pending', 22],
+  [382, 'cli', 'Update the test runner', 'the update helper', 'pass', 1270], [398, 'docs', 'Fix two dead links', 'a contributor', 'pass', 95], [381, 'docs', 'Add a page about limits', 'a teammate', 'pass', 610],
+  [380, 'wiki', 'Correct the holiday list', 'a teammate', 'pass', 350], [379, 'wiki', 'Archive the old plans', 'a teammate', 'pass', 900],
 ];
 let own = FEED?.pulls ?? [];
 /** Takes over what your file says now. */

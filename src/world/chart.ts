@@ -77,13 +77,17 @@ export class Chart {
     const groups = new Map<string, Ship[]>(); for (const x of ships) { const k = x.state === 'docked' || x.planet === 'centre' ? 'park' : x.state === 'idle' ? 'idle:' + x.planet : x.planet, a = groups.get(k) ?? []; a.push(x); groups.set(k, a); }
     this.settle(ships, now); const old = new Map(this.marks), first = !old.size; this.marks.clear(); for (const [k, list] of groups) list.forEach(x => { const at = this.slot(x, k), ang = this.angle(at, x.state, now), vis: ShipVisual = { cls: x.kind, pos: V(), quat: new THREE.Quaternion(), scale: 1, lights: 1, engine: 0, solid: 0, seed: this.marks.size, beacon: [0, 0, 0], visible: true }, was = old.get(x.id), pos = this.spot(at.w, ang, at.rad), sent = !was && !first && !this.reduced, mark: Mark = { from: was?.from ?? null, speed: was?.speed ?? 0, id: x.id, data: x, cls: x.kind, state: x.state, pos: was?.pos ?? (sent ? this.leave(pos) : pos), at, ang, hover: was?.hover ?? 0, size: 1, vis, bow: was?.bow ?? this.face(sent ? { ...at, w: CENTRE } : at, sent ? Math.atan2(pos.z, pos.x) : ang), screen: was?.screen ?? V() }; this.marks.set(x.id, mark); if (was) this.shift(mark, was.at, this.goes(was.state), now); else if (sent) this.send(mark, 'far', now); });
     this.edge.clear(); for (const m of this.marks.values()) if (!m.at.out && m.at.w !== CENTRE) this.edge.set(m.at.w.id, m.at.rad);
-    const l = this.routes.clear(); for (const w of this.worlds.values()) this.band(l, w, .4, 0); l.done();
+    const l = this.routes.clear(); for (const w of this.worlds.values()) {
+      const P = this.band(l, w, .5, 0), { R } = this.collar(w), open = this.pulls(w.id).slice(0, 40), cross = (a: number, s: number, c: RGB) => l.seg(P(a, .4, -s), P(a, 2.6, s), c, 1, 1.4);
+      open.forEach((q, i) => { const a = Math.PI * .5 + (i - (open.length - 1) / 2) * Math.min(.22, 4 / R); if (q.status === 'you') l.path([P(a), P(a, 1.6, 1), P(a, 3.2), P(a, 1.6, -1), P(a)], INK.amber, 1, 1.4); else if (q.checks === 'fail') { cross(a, 1, INK.red); cross(a, -1, INK.red); } else l.seg(P(a), P(a, q.status === 'doing' ? 1.3 : 2.6), INK.silver, q.checks === 'pending' ? .55 : .95, 1.2); });
+    } l.done();
   }
+ /** The pull requests that are open at a world: one mark each on its ring. */ pulls: (id: string) => { status: string; checks: string }[] = () => [];
   /** The ring of marks round a world lies in the plane of its equator, inside the world's own rings if it has them. `at` is a point on it: a bearing, how far out from the ring, and how far along it. */
   private collar(w: World) {
     const inner = w.r * (w.planet.spec.ring?.inner ?? 9), R = Math.min(w.r + 2.8, w.r + (inner - w.r) * .35), k = Math.min(1, (inner - R) / 3.4), q = w.planet.axis; return { R, at: (a: number, out = 0, along = 0) => V(Math.cos(a + along * k / R) * (R + out * k), 0, Math.sin(a + along * k / R) * (R + out * k)).applyQuaternion(q).add(w.pos) };
   }
-  private reach(w: World): [number, number] { const c = this.collar(w); return [c.R, c.at(0, 0).distanceTo(w.pos)]; }
+  private reach(w: World): [number, number] { const c = this.collar(w); return [c.R, c.at(0, 2.8).distanceTo(w.pos)]; }
   private band(l: Lines, w: World, alpha: number, dash: number) { const c = this.collar(w); l.path(Array.from({ length: 181 }, (_, i) => c.at(i / 180 * TAU)), INK.dim, alpha, .9, dash); return c.at; }
   /** The way from the middle of the centre to the middle of a world: arched up over the map when ships are at work there, straight otherwise. */
   private way(w: World, cam: THREE.Camera, arch: boolean) {

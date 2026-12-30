@@ -42,6 +42,7 @@ The page reads one file, `factory.json`, with your projects, tasks and agents, a
 | Stripe on a ship | Its project. Ships of one project wear the same stripe; a ship with no project is plain |
 | Grey dotted ship | Parked, with nothing to do yet |
 | Innermost ring round a planet, moving | Ships at work |
+| Marks on the ring round a planet | Open pull requests: a line, a red cross when checks failed, a yellow diamond when it waits for a person |
 | Rings outside it, still | Ships that wait, are in review, have failed or are parked |
 | Size of a planet | How much code the project holds |
 | Dotted line between planets | One project uses the other. Linked planets stand near each other |

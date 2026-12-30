@@ -20,7 +20,7 @@ import type { Ship } from './types.ts';
 import { github, h } from './ui/dom.ts';
 import { Labels } from './ui/labels.ts';
 import * as control from './ui/control.ts';
-import { choose, PROJECTS, projectOf, renew, send, type Draft } from './control.ts';
+import { choose, PROJECTS, projectOf, pulls, renew, send, type Draft } from './control.ts';
 import * as panels from './ui/panels.ts';
 import { around, beside, besideShip, Placer } from './ui/place.ts';
 import { STATE_OF } from './ui/words.ts';
@@ -85,13 +85,15 @@ function dayGoesOn() {
 }
 /** Your own file, read again. Ships stay where they are unless their task has changed. */
 let told: Feed | null = FEED, deaf = false;
+/** All that the map draws. */ const drawn = () => JSON.stringify([TASKS.map(t => [t.id, t.status, t.title, t.planet, t.ship]), pulls().map(q => [q.planet, q.status, q.checks])]);
 async function reread() {
   next = Infinity; let f: Feed | null = null; try { f = await read(); deaf = false; } catch { deaf = true; } next = now + Math.max(5, FEED!.every ?? 30); badge(); if (!f) return;
   if (dive || rise || rig.moving) { next = now + 1; return; } told = f; const was = new Map(TASKS.map(t => [t.id, t])), [k, id] = split(view), fresh = tasksOf(f); if (k === 'ship' && !fresh.some(t => t.id === id && t.status !== 'todo')) go('planet:' + was.get(id)!.planet);
-  const change = JSON.stringify(fresh.map(t => [t.id, t.status, t.title, t.planet, t.ship])) !== JSON.stringify(TASKS.map(t => [t.id, t.status, t.title, t.planet, t.ship])); TASKS.splice(0, TASKS.length, ...fresh); for (const t of TASKS) if (was.get(t.id) && was.get(t.id)!.status !== t.status) note(t); renew(f); badge();
-  if (change) { muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); placer.again(); } refresh();
+  const before = drawn();  TASKS.splice(0, TASKS.length, ...fresh); for (const t of TASKS) if (was.get(t.id) && was.get(t.id)!.status !== t.status) note(t); renew(f); badge();
+  if (drawn() !== before) { muster(); placeAtWorlds(); chart.sync([...fleet, ...spare], now); placer.again(); } refresh();
 }
 const badge = () => { if (!FEED) return; const mins = Math.floor((Date.now() - when(told!.updated)) / 60000), old = deaf || mins * 60 > 5 * (FEED.every ?? 30) + 60; mode.className = 'mode' + (old ? ' demo' : ''); mode.textContent = deaf ? `Not answering, last read ${mins} min ago` : old ? `Written ${mins} min ago` : 'Live'; };
+chart.pulls = id => pulls().filter(q => q.planet === id);
 chart.placeOf = id => greys.includes(id) ? GREY[greys.indexOf(id)] : home.indexOf(id);
 
 // ------------------------------------------------------------------ where the camera stands
