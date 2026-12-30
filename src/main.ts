@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Engine } from './core/engine.ts';
 import { Music } from './core/music.ts';
-import { IN_SPACE, ON_MAP, Rig, type Pose, type Shot } from './core/rig.ts';
+import { Rig, type Pose, type Shot } from './core/rig.ts';
 import { Sound } from './core/sound.ts';
 import { HullLight } from './gfx/hull.ts';
 import { inkU } from './gfx/ink.ts';
@@ -106,17 +106,17 @@ const CHART_EYE = V(4, 182, 268 + LIFT), CHART_HIGH = V(4, 292, 150 + LIFT), cha
 const chartShot: Shot = () => pose(chartEye().multiplyScalar(wide()), V(4, 0, -28 + LIFT), 37);
 const centreShot: Shot = t => pose(V(27 + Math.sin(t * .02) * 1.5, 38, 96).multiplyScalar(wide()), V(8, 0, 3), 38);
 const boardShot: Shot = () => pose(station.local(V(-7, 8, CROWN + 11)), station.local(V(0, -1, -6)), 46);
-/** About sixty degrees off the sun, so day turns to night across the world, and where no other world stands behind it. */
+/** About sixty degrees off the sun, so day turns to night across the world, where no other world stands behind it, and on the side the map is seen from, so that coming in from the map takes hardly any turning. */
 const stage = new Stage(), sides = new Map<string, THREE.Vector3>(), FAR = 4.7;
 function planetShot(id: string): Shot {
-  const w = worlds.get(id)!, p = w.group.position, r = w.spec.radius, S = sun.clone().normalize(), a = V().crossVectors(S, V(0, 1, 0)).normalize(), b = V().crossVectors(a, S), wish = p.clone().negate().normalize().add(V(.1, .22, 0)).normalize(); let best = wish, top = -99;
+  const w = worlds.get(id)!, p = w.group.position, r = w.spec.radius, S = sun.clone().normalize(), a = V().crossVectors(S, V(0, 1, 0)).normalize(), b = V().crossVectors(a, S), wish = CHART_EYE.clone().sub(V(4, 0, -28 + LIFT)).normalize().setY(.3).normalize(); let best = wish, top = -99;
   for (let i = 0; i < 48; i++) {
     const k = i / 24 * Math.PI, d = S.clone().multiplyScalar(.5).addScaledVector(a, .866 * Math.cos(k)).addScaledVector(b, .866 * Math.sin(k)), at = p.clone().addScaledVector(d, r * 4.7); let v = d.dot(wish) - 1.6 * Math.max(0, Math.abs(d.y - .2) - .28);
     if (w.spec.ring) v -= 6 * Math.abs(Math.abs(V(0, 1, 0).applyEuler(new THREE.Euler(w.spec.tilt[0], 0, w.spec.tilt[1])).dot(d)) - .36);
     for (const [o, x] of worlds) { if (o === id) continue; const to = x.group.position.clone().sub(at), len = to.length(), gap = Math.acos(Math.max(-1, Math.min(1, -to.dot(d) / len))) - Math.asin(Math.min(1, x.spec.radius * (x.spec.ring?.outer ?? 1) / len)); if (gap < .5) v -= gap < .24 ? 1.1 : .25; }
     if (v > top) { top = v; best = d; }
   }
-  sides.set(id, best); return () => ({ ...pose(p.clone().addScaledVector(best, r * FAR * wide()), p.clone(), 34), face: IN_SPACE });
+  sides.set(id, best); return () => ({ ...pose(p.clone().addScaledVector(best, r * FAR * wide()), p.clone(), 34), face: true });
 }
 /** Beside a planet, its ships fly in front of it as one fleet, large enough to point at. Those under way lead. */
 const RANK: Ship['state'][] = ['working', 'review', 'waiting', 'docked', 'paused', 'failed'];
@@ -141,7 +141,7 @@ const shotOf = (v: string): Shot => { const [k, id] = split(scene(v)); return k 
 const outside = (f: string) => f === 'centre' ? centreShot : planetShot(f);
 const anchor = (id: string) => id === 'centre' ? { s: V(), c: V(), k: STATION_SCALE } : { s: worlds.get(id)!.group.position, c: chart.worlds.get(id)!.pos, k: chart.worlds.get(id)!.r / worlds.get(id)!.spec.radius };
 /** The same picture seen from the other place: one world's position and size swapped for the other's, so the cut between them cannot be seen. */
-const spotIn = (id: string, v: THREE.Vector3, toChart: boolean) => { const a = anchor(id); return toChart ? v.clone().sub(a.s).multiplyScalar(a.k).add(a.c) : v.clone().sub(a.c).divideScalar(a.k).add(a.s); }, across = (id: string, p: Pose, toChart: boolean): Pose => ({ ...p, pos: spotIn(id, p.pos, toChart), look: spotIn(id, p.look, toChart), face: p.face && (toChart ? ON_MAP : IN_SPACE) });
+const spotIn = (id: string, v: THREE.Vector3, toChart: boolean) => { const a = anchor(id); return toChart ? v.clone().sub(a.s).multiplyScalar(a.k).add(a.c) : v.clone().sub(a.c).divideScalar(a.k).add(a.s); }, across = (id: string, p: Pose, toChart: boolean): Pose => ({ ...p, pos: spotIn(id, p.pos, toChart), look: spotIn(id, p.look, toChart) });
 const place = (w: typeof where) => { where = w; document.body.classList.toggle('onmap', w === 'chart'); e.scene = w === 'chart' ? chart.scene : space; e.scene.add(sky.group); };
 let stood = 'chart';
 /** Whether space is prepared; what was asked for before it was; and the words that say so. */
@@ -150,7 +150,7 @@ function go(v: string) {
   { const s = spare.find(s => 'ship:' + s.id === v); if (s && s.planet !== 'centre') v = 'planet:' + s.planet; } // a parked ship on the map leads to its planet
   if (!known(v)) return; if (v !== 'chart' && !near) { held = v; if (!hold.isConnected) ui.append(hold); return; } held = ''; hold.remove(); shutForm(); const was = view, before = scene(), [k, id] = split(v); kept = k === 'ship' && where === 'space' && !rise && before === 'planet:' + shipOf(id).planet ? id : ''; const f = focusOf(v); view = v; const still = where === 'space' && !rise && (before === scene(v) || (before.startsWith('board:') && v.startsWith('board:'))); if (!still) labels.clear(); tipFor(null); chart.hover = null; rise = 0; shutKey();
   if (v === 'chart') { dive = null; if (where === 'space') { focus = focusOf(was); const top = outside(focus), T = rig.reduced || top(now).pos.distanceTo(rig.cur.pos) < 2 ? .01 : 1.8; through = split(was)[0] === 'board' && !rig.reduced; if (through) { rig.go(t => across(focus, chartShot(t), false), now, 3.4); rise = now + 1.3; } else { rig.go(top, now, T); rise = now + T * .86; } } else rig.go(chartShot, now, 2.2); }
-  else if (where === 'chart') { chart.hover = f === 'centre' ? { kind: 'station', id: f } : { kind: 'planet', id: f }; /* To Mission Control it is one flight, which goes on through the change of scene. */ const deck = k === 'board', end = deck ? boardShot : outside(f); dive = { to: v, until: now + (rig.reduced ? 0 : deck ? 1.75 : 2.3) }; rig.go(t => across(f, end(t), true), now, deck ? 3.4 : 2.4); }
+  else if (where === 'chart') { chart.hover = f === 'centre' ? { kind: 'station', id: f } : { kind: 'planet', id: f }; /* To Mission Control it is one flight, which goes on through the change of scene. */ const deck = k === 'board', end = deck ? boardShot : outside(f); dive = { to: v, until: now + (rig.reduced ? 0 : deck ? 1.75 : 1.6) }; rig.go(t => across(f, end(t), true), now, deck ? 3.4 : 1.7); }
   else if (before !== scene(v) && focus !== f) { rig.go(shotOf(v), now); }
   else { dive = null; if (!still) rig.go(shotOf(v), now); } stood = scene();
   if (was !== v) sound.whoosh(); if (!rise) focus = f; if (f !== 'centre' && v !== 'chart') want(f); show(); hud(); location.hash = v === 'chart' ? '' : v; canvas.setAttribute('aria-label', v === 'chart' ? 'Map of the system' : 'View of ' + nameOf(v));
