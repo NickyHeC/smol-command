@@ -103,3 +103,4 @@ th{font-size:13px}td{border-bottom:0}tbody tr:nth-child(odd) td{background:#ffff
 @media(max-width:620px){.onmap .low{isolation:isolate}.onmap .low::before{content:"";position:absolute;z-index:-1;inset:-30px -24px -16px;background:linear-gradient(#0000,#000 30px)}.onmap .lab b{font-size:14px}.onmap .lab span{font-size:12px}}
 /* A phone has no keys to press: no letters, and only what no other button there does. */
 @media(max-width:620px),(hover:none) and (pointer:coarse){.foot kbd,.x kbd,body:not(.onmap) .foot [data-k="m"],.foot [data-k="h"],.foot [data-k="d"],.foot [data-k="b"]{display:none}.foot{gap:4px 26px;font-size:14px}.foot button{padding:6px 0}}
+/* A window over Mission Control lets nothing through, or the buttons under it show. */ .deck~.panel{--panel:#121212}
