@@ -118,6 +118,7 @@ function planetShot(id: string): Shot {
 }
 /** Beside a planet, its ships fly in front of it as one fleet, large enough to point at. Those under way lead. */
 const RANK: Ship['state'][] = ['working', 'review', 'waiting', 'docked', 'paused', 'failed'];
+/** At a world only the ships in front of it are drawn; the rest fade away. */ let others = 1; const onShow = (dt: number) => { others = Math.max(0, Math.min(1, others + (stage.active ? -dt : dt) / .3)); const l = [...crafts]; return others === 1 ? l.map(([, c]) => c) : l.filter(([id]) => others > 0 || stage.shown.has(id)).map(([id, c]) => stage.shown.has(id) ? stage.at(id, c) : { ...c, solid: c.solid * others }); };
 function setStage() {
   const [k, id] = split(scene()), w = worlds.get(id), side = sides.get(id); if (where !== 'space' || k !== 'planet' || !w || !side) return stage.clear();
   const l = fleet.filter(s => s.planet === id).sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state));
@@ -242,7 +243,7 @@ const ray = new THREE.Raycaster(), aim = (x: number, y: number) => ray.setFromCa
 const tipFor = (t: { x: number; y: number; text: string } | null) => { tip.hidden = !t; if (t) { tip.replaceChildren(h('b', null, t.text)); tip.style.transform = `translate(${Math.min(innerWidth - tip.offsetWidth - 12, t.x + 18)}px,${Math.min(innerHeight - tip.offsetHeight - 12, t.y + 18)}px)`; } };
 function pick(x: number, y: number): string | null {
   if (where === 'chart') { const c = chart.pick(x, y, e.camera, innerWidth, innerHeight); return c ? c.kind === 'station' ? 'centre' : `${c.kind}:${c.id}` : null; }
-  let best = 1, hit: string | null = null; for (const [id, own] of crafts) { const c = stage.at(id, own), p = c.pos.clone().project(e.camera); if (c.solid < .5 || !c.visible) continue; if (p.z > 1 || p.z < 0) continue; const r = Math.max(14, 1.3 * c.scale / c.pos.distanceTo(e.camera.position) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360)), d = Math.hypot((p.x * .5 + .5) * innerWidth - x, (-p.y * .5 + .5) * innerHeight - y) / r; if (d < best) { best = d; hit = 'ship:' + id; } } if (hit) return hit;
+  let best = 1, hit: string | null = null; for (const [id, own] of crafts) { if (stage.active && !stage.shown.has(id)) continue; const c = stage.at(id, own), p = c.pos.clone().project(e.camera); if (c.solid < .5 || !c.visible) continue; if (p.z > 1 || p.z < 0) continue; const r = Math.max(14, 1.3 * c.scale / c.pos.distanceTo(e.camera.position) * innerHeight / 2 / Math.tan(e.camera.fov * Math.PI / 360)), d = Math.hypot((p.x * .5 + .5) * innerWidth - x, (-p.y * .5 + .5) * innerHeight - y) / r; if (d < best) { best = d; hit = 'ship:' + id; } } if (hit) return hit;
   aim(x, y); const local = ray.ray.clone().applyMatrix4(station.group.matrixWorld.clone().invert());
   for (const [ring, width, id] of [[HEAD_RING, 1.9, BOARDS[1].id], [RING, 3.4, BOARDS[0].id]] as const) { const t = (ring.z - local.origin.z) / local.direction.z; if (t > 0) { const p = local.at(t, V()); if (Math.abs(Math.hypot(p.x, p.y) - ring.R) < width) return 'board:' + id; } }
   if (local.distanceSqToSegment(V(0, 0, -45), V(0, 0, 45)) < 7) return 'centre'; for (const [id, p] of worlds) if (ray.ray.intersectsSphere(new THREE.Sphere(p.group.position, Math.max(p.spec.radius, p.group.position.distanceTo(e.camera.position) * .012)))) return 'planet:' + id; return null;
@@ -293,7 +294,7 @@ function frame(ms: number) {
     [...worlds.values()].sort((a, b) => b.group.position.distanceToSquared(eye) - a.group.position.distanceToSquared(eye)).forEach((p, i) => p.setDepthRank(i));
     // Ships in the circle are drawn larger from afar, so they can be read from the overview.
     for (const [id, c] of crafts) { c.solid = Math.min(1, reduced.matches ? 1 : c.solid + dt / .8); const x = inCircle(id) ? Math.max(0, Math.min(1, (c.pos.distanceTo(eye) - 22) / 50)) : 0; c.scale += (1 + 1.3 * x * x * (3 - 2 * x) - c.scale) * (1 - Math.exp(-dt * 3)); }
-    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update([...crafts].map(([id, c]) => stage.at(id, c)), eye, now, e.px); if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
+    setStage(); const rest = !rig.moving && !dive && !rise && Math.abs(shift - shiftTo) <= .5; stage.update(now, dt, reduced.matches, rest); ships.nearDist = stage.active ? 1e9 : 75; ships.update(onShow(dt), eye, now, e.px); if (stage.active) { light.center.copy(stage.center); light.radius = stage.radius; } else { light.center.set(0, 0, 0); light.radius = 62; }
     (station.dust.material as THREE.ShaderMaterial).uniforms.px.value = e.px; casters.updateMatrixWorld(); light.render(e.renderer, casters);
   }
   e.look.exposure = rig.cur.exposure; e.render(); drawLabels();
