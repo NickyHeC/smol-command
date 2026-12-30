@@ -5,18 +5,17 @@ export const INK = { silver: [2.5, 2.5, 2.5] as RGB, dim: [.80, .80, .80] as RGB
 export const inkU = { uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uInk: { value: 1 }, uTime: { value: 0 } };
 export class Lines {
   mesh: THREE.Mesh; geo = new THREE.InstancedBufferGeometry(); private a: number[] = []; private b: number[] = []; private c: number[] = []; private w: number[] = []; mat: THREE.ShaderMaterial; n = 0;
-  /** opt.wire: endpoints are directions on a world; the shader lifts them by its real relief. */
+  /** opt.wire: endpoints are directions on a world; the shader turns them with it. They run true, whatever the ground does. */
   constructor(opt: { uniforms?: Record<string, THREE.IUniform>; wire?: boolean; front?: boolean } = {}) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); this.geo.setIndex([0, 1, 2, 0, 2, 3]);
     this.mat = new THREE.ShaderMaterial({ uniforms: { ...inkU, uK: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, ...opt.uniforms }, transparent: true, depthWrite: false, depthTest: !opt.wire && !opt.front, blending: THREE.NormalBlending, defines: opt.wire ? { WIRE: 1 } : {},
       vertexShader: /* glsl */ `precision highp samplerCube; attribute vec3 aA,aB; attribute vec4 aC; attribute vec3 aW; uniform vec2 uRes; uniform float uPx; varying vec4 vC; varying float vE,vS; varying vec2 vD; varying vec3 vP;
 #ifdef WIRE
-uniform samplerCube tH; uniform mat3 uBody; uniform float uR,uLift;
-vec3 lift(vec3 d){ float h=texture(tH,d).x; return uBody*d*uR*(1.0+clamp(h,-.6,.9)*uLift); }
+uniform mat3 uBody; uniform float uR;
 #endif
 void main(){ vec3 A=aA,B=aB; vC=aC;
 #ifdef WIRE
- vP=uBody*normalize(mix(A,B,position.x)); A=lift(A); B=lift(B); vec3 wp=(modelMatrix*vec4(mix(A,B,position.x),1.0)).xyz; float f=dot(vP,normalize(cameraPosition-wp)); vC.a*=mix(.10,1.0,smoothstep(-.08,.16,f));
+ vP=uBody*normalize(mix(A,B,position.x)); A=uBody*A*uR; B=uBody*B*uR; vec3 wp=(modelMatrix*vec4(mix(A,B,position.x),1.0)).xyz; float f=dot(vP,normalize(cameraPosition-wp)); vC.a*=mix(.10,1.0,smoothstep(-.08,.16,f));
 #else
  vP=vec3(0);
 #endif
